@@ -50,6 +50,8 @@ INSTALLED_APPS = [
     "businessPartner",
     "standingOrder",
     "stockMarket",
+    "transactionmanagement",
+    "statementsTransactionHistory",
 ]
 
 MIDDLEWARE = [
