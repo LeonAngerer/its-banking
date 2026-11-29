@@ -1,0 +1,95 @@
+from datetime import datetime
+from decimal import Decimal
+
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
+from django.db import models
+
+
+class Statement(models.Model):
+    accountContentType = models.ForeignKey(
+        ContentType,
+        on_delete=models.PROTECT,
+        related_name="account_statements",
+    )
+    accountObjectId = models.PositiveBigIntegerField()
+    account = GenericForeignKey("accountContentType", "accountObjectId")
+
+    startDate = models.DateTimeField()
+    endDate = models.DateTimeField()
+    openingBalance = models.DecimalField(max_digits=15, decimal_places=2)
+    closingBalance = models.DecimalField(max_digits=15, decimal_places=2)
+    creditCount = models.PositiveIntegerField(default=0)
+    totalCredit = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal("0.00"))
+    debitCount = models.PositiveIntegerField(default=0)
+    totalDebit = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal("0.00"))
+    createdAt = models.DateTimeField()
+    isClosed = models.BooleanField(default=False)
+    predecessor = models.OneToOneField(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="successor",
+    )
+
+    def containsValueDate(self, date: datetime) -> bool:
+        ...
+
+    def addTransaction(self, tx: "Transaction") -> None:
+        ...
+
+    def calculateClosingBalance(self) -> Decimal:
+        ...
+
+    def close(self) -> None:
+        ...
+
+
+class Transaction(models.Model):
+    id = models.CharField(max_length=255, primary_key=True)
+    valueDate = models.DateTimeField()
+    description = models.CharField(max_length=255)
+    amount = models.DecimalField(max_digits=15, decimal_places=2)
+    paymentReference = models.CharField(max_length=255)
+    remittancePurpose = models.CharField(max_length=255)
+    executionTimestamp = models.DateTimeField()
+
+    sourceAccContentType = models.ForeignKey(
+        ContentType,
+        on_delete=models.PROTECT,
+        related_name="source_transactions",
+        null=True,
+        blank=True,
+    )
+    sourceAccObjectId = models.PositiveBigIntegerField(null=True, blank=True)
+    sourceAcc = GenericForeignKey("sourceAccContentType", "sourceAccObjectId")
+
+    targetAccContentType = models.ForeignKey(
+        ContentType,
+        on_delete=models.PROTECT,
+        related_name="target_transactions",
+        null=True,
+        blank=True,
+    )
+    targetAccObjectId = models.PositiveBigIntegerField(null=True, blank=True)
+    targetAcc = GenericForeignKey("targetAccContentType", "targetAccObjectId")
+
+    iban = models.CharField(max_length=34, null=True, blank=True)
+    bic = models.CharField(max_length=11, null=True, blank=True)
+    statement = models.ForeignKey(
+        Statement,
+        on_delete=models.PROTECT,
+        related_name="transactions",
+    )
+    paymentOperation = models.ForeignKey(
+        "transactionmanagement.PaymentOperation",
+        on_delete=models.PROTECT,
+        related_name="transactions",
+    )
+
+    def isCredit(self) -> bool:
+        ...
+
+    def isDebit(self) -> bool:
+        ...
