@@ -1,6 +1,6 @@
 # Project decisions
 
-**Status:** Agreed planning decisions for the next implementation phase. These notes record the choices made on 1 December 2026; they do not mean the features are implemented.
+**Status:** Agreed decisions recorded on 1 December 2026. Implementation progress is summarized in the README and tracked in the commits on `atmWithdrawalUC`.
 
 ## Scope and user interface
 

@@ -1,33 +1,43 @@
 # its-banking
 
-Simulated Django retail banking project. The current repository contains the domain models and migrations; customer authentication, staff CRUD screens, and the ATM withdrawal flow are planned but not implemented yet.
+Simulated Django retail banking project. The current slice implements Django session authentication, customer account/profile pages, staff administration, simulated bank cards and PINs, and an audited ATM cash-withdrawal use case.
 
 ## Project documentation
 
-- [Project decisions](PROJECT_DECISIONS.md) records the agreed scope and security choices for the next implementation phase.
-- [Proposed model changes](PROPOSED_MODEL_CHANGES.md) lists schema changes that are planned but not yet applied.
+- [Project decisions](PROJECT_DECISIONS.md) records the agreed scope and security choices.
+- [Proposed model changes](PROPOSED_MODEL_CHANGES.md) tracks schema changes and their implementation status.
 - [AGENTS.md](AGENTS.md) contains the project design guide, component ownership, and domain rules.
 
-## Current local setup
+## Local setup
 
-The current Django settings use SQLite. The database file is `banking/db.sqlite3`; it is ignored by Git because it can contain local application data. The committed migrations can create the schema for a fresh local database.
-
-The Django secret key is read from `banking/banking/secret.json`, which is ignored by Git. Create that file with a `SECRET_KEY` JSON value and replace the placeholder below with a private, random key. Do not commit `secret.json`.
+Install Python dependencies and create a local secret file at `banking/banking/secret.json`:
 
 ```json
 {"SECRET_KEY": "replace-with-a-private-random-key"}
 ```
 
-From the repository root, run Django from the `banking` project directory:
+From the repository root in PowerShell:
 
 ```powershell
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+# Set a private POSTGRES_PASSWORD in .env before starting Compose.
+docker compose up -d db
 Set-Location banking
 python manage.py migrate
+python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Use a Python environment with the project's Django version installed. Run `makemigrations` after model changes and commit the generated migration files along with those model changes.
+The root `.env` configures both Compose and Django. The `.env.example` values are for local development only. PostgreSQL is the default configured database when `DB_ENGINE=postgresql`; remove/change that variable to use SQLite for a quick local check. SQLite does not provide the row-level locking required to validate financial concurrency behavior.
 
-## Planned database direction
+Customer login uses the customer number as the username. Staff create a customer and its first checking account together in Django Admin; the linked user starts with an unusable password and staff can set it through the Users administration. Add an active statement covering the current time to each account before attempting an ATM withdrawal. Staff can create cards in Admin. Customers set their four-digit card PIN after signing in.
 
-PostgreSQL through Docker Compose is the agreed target for the transactional ATM workflow, because that workflow needs row-level locking. Django will continue running in the local Python environment. PostgreSQL configuration, its Compose service, and the required driver are **not set up yet**; SQLite remains the active database until that work is implemented.
+Run the focused checks from `banking/`:
+
+```powershell
+python manage.py check
+python manage.py test
+```
+
+The included tests run on SQLite. PostgreSQL-specific row locking and concurrent request behavior still need verification against a running PostgreSQL service.

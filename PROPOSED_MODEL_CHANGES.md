@@ -1,6 +1,6 @@
 # Proposed model changes
 
-**Status:** Design proposal for the authentication, CRUD, and ATM-withdrawal implementation. These changes have not been applied to the Django models or migrations. Field names and Django options below are suggestions to validate against the code when implementation begins.
+**Status:** Implemented on branch `atmWithdrawalUC` with migrations. This file remains the record of why these model changes were introduced.
 
 ## Proposed changes by component
 
