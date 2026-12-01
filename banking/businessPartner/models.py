@@ -71,13 +71,13 @@ class Customer(Person):
 
         return CustomerAccounts(
             checking_accounts=list(
-                CheckingAccount.objects.filter(customerNumber=self.customer_number)
+                CheckingAccount.objects.filter(customerNumber=self.customer_number, isDeleted=False)
             ),
             savings_accounts=list(
-                SavingsAccount.objects.filter(customerNumber=self.customer_number)
+                SavingsAccount.objects.filter(customerNumber=self.customer_number, isDeleted=False)
             ),
             custody_accounts=list(
-                CustodyAccount.objects.filter(customerNumber=self.customer_number)
+                CustodyAccount.objects.filter(customerNumber=self.customer_number, isDeleted=False)
             ),
         )
     
@@ -96,11 +96,12 @@ class BankCard(models.Model):
 
     def set_pin(self, pin: str) -> None:
         from django.contrib.auth.hashers import make_password
+        if self.is_locked:
+            raise ValueError("A locked card must be reset by staff before its PIN can change.")
         if len(pin) != 4 or not pin.isdigit():
             raise ValueError("PIN must be exactly four digits.")
         self.pin_hash = make_password(pin)
         self.failed_pin_attempts = 0
-        self.is_locked = False
 
     def check_pin(self, pin: str) -> bool:
         from django.contrib.auth.hashers import check_password

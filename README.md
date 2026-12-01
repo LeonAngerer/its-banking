@@ -94,4 +94,6 @@ python manage.py test
 python manage.py makemigrations --check
 ```
 
+The tests include model/service checks for PIN hashing, PIN lockout, funds, idempotency, and atomic withdrawal behavior, plus HTTP integration checks for customer/staff login, customer isolation, profile updates, and the ATM withdrawal flow.
+
 SQLite remains available for a quick local check by changing `DB_ENGINE=postgresql` to `DB_ENGINE=sqlite` in `.env`. SQLite does not provide the row-level locking needed to verify concurrent financial operations; use the Docker PostgreSQL database for that verification.
