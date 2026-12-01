@@ -73,8 +73,6 @@ class TransactionManagementService:
                 raise ValidationError("Enter a positive amount with at most two decimal places.")
 
             with transaction.atomic():
-                if PaymentOperation.objects.filter(requestId=request_id).exists():
-                    return True, "This withdrawal was already processed."
                 card = BankCard.objects.select_for_update().select_related("customer").get(
                     pk=card_id, customer=customer, is_active=True
                 )
@@ -85,6 +83,14 @@ class TransactionManagementService:
                 account = CheckingAccount.objects.select_for_update().get(
                     pk=account_id, customerNumber=customer.customer_number, isDeleted=False
                 )
+                account_type = ContentType.objects.get_for_model(account)
+                already_posted = Transaction.objects.filter(
+                    paymentOperation__requestId=request_id,
+                    statement__accountContentType=account_type,
+                    statement__accountObjectId=account.pk,
+                ).exists()
+                if already_posted:
+                    return True, "This withdrawal was already processed."
                 if not account.canDebit(amount):
                     raise ValidationError("Insufficient available funds.")
 
@@ -92,7 +98,7 @@ class TransactionManagementService:
                 account.debit(amount)
                 account.save(update_fields=["balance"])
                 statement = Statement.objects.select_for_update().filter(
-                    accountContentType=ContentType.objects.get_for_model(account),
+                    accountContentType=account_type,
                     accountObjectId=account.pk, isClosed=False, startDate__lte=now, endDate__gte=now,
                 ).get()
                 operation = PaymentOperation.objects.create(
@@ -119,7 +125,12 @@ class TransactionManagementService:
                        account=account, details={"reason": str(exc)[:240]})
             return False, str(exc)
         except IntegrityError:
-            if PaymentOperation.objects.filter(requestId=request_id).exists():
+            account_type = ContentType.objects.get_for_model(CheckingAccount)
+            if account is not None and Transaction.objects.filter(
+                paymentOperation__requestId=request_id,
+                statement__accountContentType=account_type,
+                statement__accountObjectId=account.pk,
+            ).exists():
                 return True, "This withdrawal was already processed."
             cls._audit(event="ATM_WITHDRAWAL", outcome="FAILED", actor=actor, request_id=request_id,
                        account=account, details={"reason": "integrity_constraint"})

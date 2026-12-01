@@ -27,7 +27,7 @@ def _customer_for_user(user):
 @require_http_methods(["GET", "POST"])
 def sign_in(request):
     if request.user.is_authenticated:
-        return redirect("atm")
+        return redirect("admin:index" if request.user.is_staff else "atm")
     form = AuthenticationForm(request, data=request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.get_user()
