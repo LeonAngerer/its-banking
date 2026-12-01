@@ -1,3 +1,6 @@
+import uuid
+
+from django.conf import settings
 from django.db import models
 from account.dto import CustomerAccounts
 
@@ -53,11 +56,14 @@ class Person(models.Model):
 class Employee(Person):
     salary = models.DecimalField(max_digits=12, decimal_places=2)
     employee_number = models.PositiveIntegerField(unique=True)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="employee_profile")
 
 
 class Customer(Person):
     salary = models.DecimalField(max_digits=12, decimal_places=2)
     customer_number = models.PositiveIntegerField(unique=True)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="customer_profile")
+    is_deleted = models.BooleanField(default=False)
 
     def getAllAccounts(self) -> CustomerAccounts:
         from account.dto import CustomerAccounts
@@ -77,3 +83,32 @@ class Customer(Person):
     
     def openAccoount(self, accountType : str) -> bool:
         ...
+
+
+class BankCard(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="cards")
+    pin_hash = models.CharField(max_length=128, blank=True)
+    failed_pin_attempts = models.PositiveSmallIntegerField(default=0)
+    is_locked = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def set_pin(self, pin: str) -> None:
+        from django.contrib.auth.hashers import make_password
+        if len(pin) != 4 or not pin.isdigit():
+            raise ValueError("PIN must be exactly four digits.")
+        self.pin_hash = make_password(pin)
+        self.failed_pin_attempts = 0
+        self.is_locked = False
+
+    def check_pin(self, pin: str) -> bool:
+        from django.contrib.auth.hashers import check_password
+        return bool(self.pin_hash) and check_password(pin, self.pin_hash)
+
+    def reset_lock(self) -> None:
+        self.failed_pin_attempts = 0
+        self.is_locked = False
+
+    def __str__(self):
+        return f"Card for customer {self.customer.customer_number}"

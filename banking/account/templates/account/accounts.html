@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Accounts</title></head><body>
+<h1>Welcome, {{ customer.first_name }}</h1><nav><a href="{% url 'atm' %}">ATM withdrawal</a> | <a href="{% url 'profile' %}">Profile</a> | <a href="{% url 'set-card-pin' %}">Card PIN</a> | <a href="{% url 'logout' %}">Sign out</a></nav>
+<h2>Checking accounts</h2><ul>{% for account in account_groups.checking_accounts %}<li>{{ account.label }} · {{ account.iban }} · {{ account.balance }}</li>{% empty %}<li>No checking accounts are available.</li>{% endfor %}</ul>
+<h2>Savings accounts</h2><ul>{% for account in account_groups.savings_accounts %}<li>{{ account.label }} · {{ account.iban }} · {{ account.balance }}</li>{% empty %}<li>No savings accounts are available.</li>{% endfor %}</ul>
+<h2>Custody accounts</h2><ul>{% for account in account_groups.custody_accounts %}<li>{{ account.label }} · {{ account.iban }}</li>{% empty %}<li>No custody accounts are available.</li>{% endfor %}</ul>
+</body></html>

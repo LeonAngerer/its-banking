@@ -54,6 +54,7 @@ class Transaction(models.Model):
     paymentReference = models.CharField(max_length=255)
     remittancePurpose = models.CharField(max_length=255)
     executionTimestamp = models.DateTimeField()
+    terminalId = models.CharField(max_length=80, null=True, blank=True)
 
     sourceAccContentType = models.ForeignKey(
         ContentType,
@@ -89,7 +90,12 @@ class Transaction(models.Model):
     )
 
     def isCredit(self) -> bool:
-        ...
+        account = self.statement.account
+        source_matches = self.sourceAcc is not None and self.sourceAcc == account
+        target_matches = self.targetAcc is not None and self.targetAcc == account
+        if source_matches == target_matches:
+            raise ValueError("Transaction must match exactly one statement account side.")
+        return target_matches
 
     def isDebit(self) -> bool:
-        ...
+        return not self.isCredit()
