@@ -1,0 +1,4 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Set card PIN</title></head><body>
+<h1>Set or change card PIN</h1>{% for message in messages %}<p>{{ message }}</p>{% endfor %}
+<form method="post">{% csrf_token %}<label>Card <select name="card_id" required>{% for card in cards %}<option value="{{ card.pk }}">{{ card }}</option>{% endfor %}</select></label><p><label>Four-digit PIN <input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label></p><p><label>Confirm PIN <input name="confirmation" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label></p><button>Save PIN</button></form><a href="{% url 'accounts' %}">Back</a>
+</body></html>

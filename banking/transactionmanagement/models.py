@@ -2,6 +2,7 @@ import uuid
 from decimal import Decimal
 
 from django.db import models
+from django.conf import settings
 
 
 class PaymentKind(models.TextChoices):
@@ -27,6 +28,21 @@ class PaymentOperation(models.Model):
     sourceBic = models.CharField(max_length=11, null=True, blank=True)
     targetBic = models.CharField(max_length=11, null=True, blank=True)
     executedAt = models.DateTimeField()
+    requestId = models.UUIDField(default=uuid.uuid4, editable=False, null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["requestId"], condition=models.Q(requestId__isnull=False), name="unique_payment_request_id")]
+
+
+class AuditEvent(models.Model):
+    event_type = models.CharField(max_length=80)
+    outcome = models.CharField(max_length=20)
+    created_at = models.DateTimeField(auto_now_add=True)
+    request_id = models.UUIDField(default=uuid.uuid4, db_index=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    related_type = models.CharField(max_length=100, blank=True)
+    related_id = models.CharField(max_length=100, blank=True)
+    details = models.JSONField(default=dict, blank=True)
 
 
 class StockTrade(models.Model):

@@ -1,5 +1,6 @@
 from django.db import models
 from decimal import Decimal
+from django.core.exceptions import ValidationError
 
 # Create your models here.
 class Account(models.Model):
@@ -9,6 +10,7 @@ class Account(models.Model):
     label = models.CharField(max_length=255)
     creationDate = models.DateField()
     customerNumber = models.IntegerField()
+    isDeleted = models.BooleanField(default=False)
 
     # no Account table is created
     # abstract fields are added to individual child tables
@@ -20,16 +22,20 @@ class CheckingAccount(Account):
     overdraftLimit = models.DecimalField(max_digits=15, decimal_places=2)
 
     def getAvailableFunds(self) -> Decimal:
-        ...
+        return self.balance + self.overdraftLimit
 
     def canDebit(self, amount : Decimal) -> bool:
-        ...
+        return amount > 0 and self.balance - amount >= -self.overdraftLimit
 
     def debit(self, amount : Decimal) -> None:
-        ...
+        if not self.canDebit(amount):
+            raise ValidationError("Insufficient available funds.")
+        self.balance -= amount
 
     def credit(self, amount : Decimal) -> None:
-        ...
+        if amount <= 0:
+            raise ValidationError("Amount must be positive.")
+        self.balance += amount
 
 class SavingsAccount(Account):
     balance = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal("0.00"))
