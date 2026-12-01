@@ -2,6 +2,7 @@ from django import forms
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from decimal import Decimal
 
 from account.models import CheckingAccount
 from businessPartner.models import Bank, BankBranch, BankCard, Customer, Employee
@@ -13,7 +14,7 @@ class CustomerOpeningForm(forms.ModelForm):
     account_iban = forms.CharField(max_length=34)
     account_number = forms.CharField(max_length=34)
     account_label = forms.CharField(max_length=255)
-    overdraft_limit = forms.DecimalField(max_digits=15, decimal_places=2, required=False, initial=0)
+    overdraft_limit = forms.DecimalField(max_digits=15, decimal_places=2, required=False, initial=0, min_value=Decimal("0.00"))
 
     class Meta:
         model = Customer
@@ -38,6 +39,8 @@ class CustomerAdmin(admin.ModelAdmin):
             obj.user = user_model.objects.create_user(username=str(obj.customer_number), password=None)
             obj.user.set_unusable_password()
             obj.user.save(update_fields=["password"])
+            AuditEvent.objects.create(event_type="CUSTOMER_USER_PROVISION", outcome="SUCCESS", actor=request.user,
+                                      related_type="User", related_id=str(obj.user.pk))
         super().save_model(request, obj, form, change)
         AuditEvent.objects.create(event_type="CUSTOMER_CHANGE", outcome="SUCCESS", actor=request.user,
                                   related_type="Customer", related_id=str(obj.pk))
@@ -51,12 +54,18 @@ class CustomerAdmin(admin.ModelAdmin):
             common = dict(iban=data["account_iban"], accountNumber=data["account_number"],
                           label=data["account_label"], creationDate=__import__("datetime").date.today(),
                           customerNumber=form.instance.customer_number)
-            CheckingAccount.objects.create(**common, overdraftLimit=data.get("overdraft_limit") or 0)
+            account = CheckingAccount.objects.create(**common, overdraftLimit=data.get("overdraft_limit") or 0)
+            AuditEvent.objects.create(event_type="ACCOUNT_OPEN", outcome="SUCCESS", actor=request.user,
+                                      related_type="CheckingAccount", related_id=str(account.pk))
 
     def delete_model(self, request, obj):
         obj.is_deleted = True
         obj.save(update_fields=["is_deleted"])
-        obj.cards.update(is_active=False)
+        for card in obj.cards.all():
+            card.is_active = False
+            card.save(update_fields=["is_active"])
+            AuditEvent.objects.create(event_type="BANK_CARD_DEACTIVATE", outcome="SUCCESS", actor=request.user,
+                                      related_type="BankCard", related_id=str(card.pk))
         if obj.user_id:
             obj.user.is_active = False
             obj.user.save(update_fields=["is_active"])

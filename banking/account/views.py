@@ -60,7 +60,7 @@ def set_card_pin(request):
     customer = _customer_for_user(request.user)
     if customer is None:
         return HttpResponseForbidden("Customer access is unavailable.")
-    cards = BankCard.objects.filter(customer=customer, is_active=True)
+    cards = BankCard.objects.filter(customer=customer, is_active=True, is_locked=False)
     if request.method == "POST":
         card = cards.filter(pk=request.POST.get("card_id")).first()
         pin = request.POST.get("pin", "")
