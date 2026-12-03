@@ -5,6 +5,7 @@ from django.db import transaction
 from decimal import Decimal
 
 from account.models import CheckingAccount
+from statementsTransactionHistory.services import StatementService
 from businessPartner.models import Bank, BankBranch, BankCard, Customer, Employee
 from transactionmanagement.models import AuditEvent
 
@@ -55,6 +56,7 @@ class CustomerAdmin(admin.ModelAdmin):
                           label=data["account_label"], creationDate=__import__("datetime").date.today(),
                           customerNumber=form.instance.customer_number)
             account = CheckingAccount.objects.create(**common, overdraftLimit=data.get("overdraft_limit") or 0)
+            StatementService.ensure_for_new_cash_account(account, actor=request.user)
             AuditEvent.objects.create(event_type="ACCOUNT_OPEN", outcome="SUCCESS", actor=request.user,
                                       related_type="CheckingAccount", related_id=str(account.pk))
 
