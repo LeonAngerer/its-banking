@@ -81,6 +81,15 @@ class ATMWithdrawalTests(TestCase):
         self.assertEqual(self.account.balance, Decimal("74.50"))
         self.assertEqual(PaymentOperation.objects.count(), 1)
 
+    def test_missing_month_statement_is_created_before_first_debit(self):
+        Statement.objects.all().delete()
+        ok, _ = self.withdraw()
+        self.assertTrue(ok)
+        statement = Statement.objects.get()
+        self.assertEqual(statement.openingBalance, Decimal("100.00"))
+        self.assertEqual(statement.closingBalance, Decimal("74.50"))
+        self.assertEqual(statement.totalDebit, Decimal("25.50"))
+
     def test_wrong_pin_locks_card_after_three_attempts(self):
         for _ in range(3):
             self.assertFalse(TransactionManagementService.verify_card_pin(
