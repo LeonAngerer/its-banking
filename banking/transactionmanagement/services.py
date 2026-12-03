@@ -96,9 +96,9 @@ class TransactionManagementService:
                     raise ValidationError("Insufficient available funds.")
 
                 now = timezone.now()
+                statement = StatementService.ensure_monthly_statement(account, at=now, actor=actor)
                 account.debit(amount)
                 account.save(update_fields=["balance"])
-                statement = StatementService.ensure_monthly_statement(account, at=now, actor=actor)
                 operation = PaymentOperation.objects.create(
                     kind=PaymentKind.WITHDRAWAL, requestedAmount=amount, executedAt=now, requestId=request_id,
                 )
