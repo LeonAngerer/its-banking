@@ -26,6 +26,10 @@
 - Keep transaction amounts positive. Determine debit/credit direction by matching the statement's account with the transaction's `sourceAcc` or `targetAcc`; reject a posting if the relationship is missing or ambiguous.
 - Use a server-generated idempotency key so repeated withdrawal submissions cannot debit the account twice.
 
+## Statements
+
+- Create statements automatically on a calendar-month basis in Django's configured timezone (currently UTC). Create the current month's statement when a cash account opens; create it lazily on the first cash transaction for older accounts. At the first transaction in a new month, close the previous statement and link the new statement to it. Do not require staff to create statements manually.
+
 ## Data integrity and audit
 
 - Use PostgreSQL through Docker Compose for the financial workflow because it needs row-level locking. Keep Django running in the local Python environment.

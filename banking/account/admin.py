@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.db.models import QuerySet
 
 from account.models import CheckingAccount, CustodyAccount, PurchasedStock, SavingsAccount
+from statementsTransactionHistory.services import StatementService
 from transactionmanagement.models import AuditEvent
 
 
@@ -31,6 +32,8 @@ class SoftDeleteAccountAdmin(admin.ModelAdmin):
             from django.core.exceptions import ValidationError
             raise ValidationError("A savings or custody account must reference the same customer's checking account.")
         super().save_model(request, obj, form, change)
+        if not change and isinstance(obj, (CheckingAccount, SavingsAccount)):
+            StatementService.ensure_for_new_cash_account(obj, actor=request.user)
         AuditEvent.objects.create(event_type="ACCOUNT_CHANGE", outcome="SUCCESS", actor=request.user,
                                   related_type=self.model.__name__, related_id=str(obj.pk))
 
