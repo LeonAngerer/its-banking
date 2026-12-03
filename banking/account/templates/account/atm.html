@@ -1,5 +1,59 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Simulated ATM</title></head><body>
-<h1>Simulated ATM withdrawal</h1><nav><a href="{% url 'accounts' %}">Accounts</a> | <a href="{% url 'set-card-pin' %}">Set card PIN</a> | <a href="{% url 'logout' %}">Sign out</a></nav>
-{% for message in messages %}<p>{{ message }}</p>{% endfor %}
-<form method="post">{% csrf_token %}<input type="hidden" name="request_id" value="{{ request_id }}"><p><label>Card <select name="card_id" required>{% for card in cards %}<option value="{{ card.pk }}">{{ card }}</option>{% endfor %}</select></label></p><p><label>Card PIN <input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label></p><p><label>Institution <input value="{{ customer.bank.name }} ({{ bank_bic }})" readonly></label><input type="hidden" name="bank_bic" value="{{ bank_bic }}"></p><p><label>Checking account <select name="account_id" required>{% for account in accounts %}<option value="{{ account.pk }}">{{ account.label }} — {{ account.iban }} ({{ account.balance }})</option>{% endfor %}</select></label></p><p><label>Amount <input name="amount" type="number" min="0.01" step="0.01" required></label></p><button name="action" value="confirm">Confirm withdrawal</button> <button name="action" value="cancel" formnovalidate>Cancel</button></form>
-</body></html>
+{% extends "account/base.html" %}
+{% block title %}Cash withdrawal{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'accounts' %}">Accounts</a><span>/</span>ATM services<span>/</span>Cash withdrawal</p>
+<div class="page-heading">
+  <div><p class="eyebrow">Self-service banking</p><h1>Cash withdrawal</h1><p class="subtitle">Withdraw from your checking account using your simulated bank card.</p></div>
+  <div class="secure-badge"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 19 6v5c0 4.7-2.9 8-7 10-4.1-2-7-5.3-7-10V6l7-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>SECURE SESSION</div>
+</div>
+{% if cards and accounts %}
+<section class="withdrawal-card" aria-labelledby="withdrawal-title">
+  <header class="card-heading"><div class="card-heading-top"><h2 id="withdrawal-title">Withdrawal details</h2><span class="terminal-label">SIMULATED ATM &middot; SECURE</span></div></header>
+  <form method="post" autocomplete="off">
+    {% csrf_token %}<input type="hidden" name="request_id" value="{{ request_id }}"><input type="hidden" name="bank_bic" value="{{ bank_bic }}">
+    <div class="card-body">
+      <div class="form-column">
+        <div class="field"><label class="field-label" for="card-id">Bank card</label><select id="card-id" name="card_id" required>{% for card in cards %}<option value="{{ card.pk }}">Card {{ forloop.counter }}</option>{% endfor %}</select></div>
+        <div class="field-row">
+          <div class="field"><label class="field-label" for="card-pin">Card PIN</label><input id="card-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Enter 4 digits" aria-describedby="pin-hint" required><span class="field-hint" id="pin-hint">Enter your four-digit card PIN.</span></div>
+          <div class="field"><label class="field-label" for="institution">Your bank</label><input id="institution" type="text" value="{{ customer.bank.name }}" readonly aria-readonly="true"><span class="field-hint">BIC {{ bank_bic }}</span></div>
+        </div>
+        <div class="field"><label class="field-label" for="account-id">Debit account</label><select id="account-id" name="account_id" required>{% for account in accounts %}<option value="{{ account.pk }}">{{ account.label }} &middot; ending {{ account.iban|slice:"-4:" }} &middot; &euro;{{ account.balance|floatformat:2 }}</option>{% endfor %}</select><span class="field-hint">Only your active checking accounts are available.</span></div>
+        <div class="field">
+          <label class="field-label" for="amount">Withdrawal amount</label>
+          <div class="amount-wrap"><span class="currency" aria-hidden="true">&euro;</span><input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required></div>
+          <div class="quick-amounts" aria-label="Suggested amounts"><button class="quick-amount" type="button" data-amount="20">&euro;20</button><button class="quick-amount" type="button" data-amount="50">&euro;50</button><button class="quick-amount" type="button" data-amount="100">&euro;100</button><button class="quick-amount" type="button" data-amount="200">&euro;200</button></div>
+        </div>
+        <div class="form-footer">
+          <div class="privacy-note"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Never share your card PIN with anyone.</div>
+          <div class="actions"><button class="button button-secondary" type="submit" name="action" value="cancel" formnovalidate>Cancel</button><button class="button button-primary" type="submit" name="action" value="confirm">Confirm withdrawal <span aria-hidden="true">&rarr;</span></button></div>
+        </div>
+      </div>
+      <aside class="side-panel" aria-label="Withdrawal information">
+        <p class="side-title">Transaction summary</p>
+        <div class="bank-card"><div class="bank-label"><span class="bank-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M3 9h18M5 9v9m4-9v9m6-9v9m4-9v9M3 21h18M12 3l9 4H3l9-4Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Institution</div><p class="bank-name">{{ customer.bank.name }}</p><p class="bank-bic">BIC &middot; {{ bank_bic }}</p></div>
+        <div class="side-divider"></div>
+        <p class="side-title">Before you confirm</p>
+        <p class="assurance"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M12 11v5m0-8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Your balance and available funds are checked before the withdrawal is booked.</span></p>
+        <p class="assurance"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 19 6v5c0 4.7-2.9 8-7 10-4.1-2-7-5.3-7-10V6l7-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Your account and statement update together when the simulated payout succeeds.</span></p>
+        <div class="side-note">This is a simulated ATM. No physical cash is dispensed.</div>
+      </aside>
+    </div>
+  </form>
+</section>
+{% else %}
+<section class="withdrawal-card" aria-labelledby="setup-title">
+  <header class="card-heading"><p class="eyebrow">Self-service banking</p><h2 id="setup-title">Setup needed</h2><p class="subtitle">{% if not cards %}No active card with a PIN is available.{% else %}You do not have an active checking account available for ATM withdrawals.{% endif %}</p></header>
+  <div class="form-column">{% if not cards %}<div class="empty-state">If you have an active unlocked card, set its PIN in <a href="{% url 'set-card-pin' %}">Card settings</a>. Otherwise contact bank staff to issue a card.</div>{% else %}<div class="empty-state">Contact bank staff to open an active checking account.</div>{% endif %}</div>
+</section>
+{% endif %}
+<script>
+  document.querySelectorAll("[data-amount]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const amount = document.getElementById("amount");
+      amount.value = button.dataset.amount;
+      amount.focus();
+    });
+  });
+</script>
+{% endblock %}

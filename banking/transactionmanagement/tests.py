@@ -1,15 +1,14 @@
 import uuid
-from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from django.utils import timezone
 
 from account.models import CheckingAccount
 from businessPartner.models import Bank, BankCard, Customer
 from statementsTransactionHistory.models import Statement, Transaction
+from statementsTransactionHistory.services import StatementService
 from transactionmanagement.models import AuditEvent, PaymentOperation
 from transactionmanagement.services import SimulatedCashDispenser, TransactionManagementService
 
@@ -32,12 +31,7 @@ class ATMWithdrawalTests(TestCase):
         self.card = BankCard.objects.create(customer=self.customer)
         self.card.set_pin("1234")
         self.card.save()
-        now = timezone.now()
-        self.statement = Statement.objects.create(
-            accountContentType=ContentType.objects.get_for_model(self.account), accountObjectId=self.account.pk,
-            startDate=now - timedelta(days=1), endDate=now + timedelta(days=30), openingBalance=Decimal("100.00"),
-            closingBalance=Decimal("100.00"), createdAt=now,
-        )
+        self.statement = StatementService.ensure_for_new_cash_account(self.account)
 
     def withdraw(self, **overrides):
         args = dict(actor=self.user, customer=self.customer, card_id=self.card.pk, pin="1234",
@@ -86,6 +80,15 @@ class ATMWithdrawalTests(TestCase):
         self.account.refresh_from_db()
         self.assertEqual(self.account.balance, Decimal("74.50"))
         self.assertEqual(PaymentOperation.objects.count(), 1)
+
+    def test_missing_month_statement_is_created_before_first_debit(self):
+        Statement.objects.all().delete()
+        ok, _ = self.withdraw()
+        self.assertTrue(ok)
+        statement = Statement.objects.get()
+        self.assertEqual(statement.openingBalance, Decimal("100.00"))
+        self.assertEqual(statement.closingBalance, Decimal("74.50"))
+        self.assertEqual(statement.totalDebit, Decimal("25.50"))
 
     def test_wrong_pin_locks_card_after_three_attempts(self):
         for _ in range(3):

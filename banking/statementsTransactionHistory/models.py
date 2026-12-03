@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import models
 
 
@@ -34,16 +35,40 @@ class Statement(models.Model):
     )
 
     def containsValueDate(self, date: datetime) -> bool:
-        ...
+        return self.startDate <= date <= self.endDate
 
     def addTransaction(self, tx: "Transaction") -> None:
-        ...
+        if self.isClosed:
+            raise ValidationError("Cannot add a transaction to a closed statement.")
+        if tx.statement_id != self.pk or not self.containsValueDate(tx.valueDate):
+            raise ValidationError("Transaction does not belong to this statement period.")
+        if tx.isDebit():
+            self.debitCount += 1
+            self.totalDebit += tx.amount
+        else:
+            self.creditCount += 1
+            self.totalCredit += tx.amount
+        self.closingBalance = self.calculateClosingBalance()
+        self.save(update_fields=["debitCount", "totalDebit", "creditCount", "totalCredit", "closingBalance"])
 
     def calculateClosingBalance(self) -> Decimal:
-        ...
+        credits = Decimal("0.00")
+        debits = Decimal("0.00")
+        for tx in self.transactions.all():
+            if tx.isCredit():
+                credits += tx.amount
+            else:
+                debits += tx.amount
+        return self.openingBalance + credits - debits
 
     def close(self) -> None:
-        ...
+        if self.isClosed:
+            return
+        calculated = self.calculateClosingBalance()
+        if calculated != self.closingBalance:
+            raise ValidationError("Statement closing balance does not match its postings.")
+        self.isClosed = True
+        self.save(update_fields=["isClosed"])
 
 
 class Transaction(models.Model):

@@ -1,16 +1,15 @@
 import uuid
-from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from account.models import CheckingAccount
 from businessPartner.models import Bank, BankCard, Customer
-from statementsTransactionHistory.models import Statement, Transaction
+from statementsTransactionHistory.models import Transaction
+from statementsTransactionHistory.services import StatementService
 from transactionmanagement.models import AuditEvent
 
 
@@ -40,12 +39,7 @@ class CustomerAndATMIntegrationTests(TestCase):
                                               balance=Decimal("100.00"), overdraftLimit=Decimal("20.00"))
 
     def make_statement(self, account):
-        now = timezone.now()
-        return Statement.objects.create(
-            accountContentType=ContentType.objects.get_for_model(account), accountObjectId=account.pk,
-            startDate=now - timedelta(days=1), endDate=now + timedelta(days=30),
-            openingBalance=account.balance, closingBalance=account.balance, createdAt=now,
-        )
+        return StatementService.ensure_for_new_cash_account(account)
 
     def login_customer(self):
         response = self.client.post(reverse("login"), {"username": "10001", "password": self.password})

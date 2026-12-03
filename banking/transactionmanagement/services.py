@@ -9,6 +9,7 @@ from django.utils import timezone
 from account.models import CheckingAccount
 from businessPartner.models import BankCard, Customer
 from statementsTransactionHistory.models import Statement, Transaction
+from statementsTransactionHistory.services import StatementService
 from transactionmanagement.models import AuditEvent, PaymentKind, PaymentOperation
 
 
@@ -95,12 +96,9 @@ class TransactionManagementService:
                     raise ValidationError("Insufficient available funds.")
 
                 now = timezone.now()
+                statement = StatementService.ensure_monthly_statement(account, at=now, actor=actor)
                 account.debit(amount)
                 account.save(update_fields=["balance"])
-                statement = Statement.objects.select_for_update().filter(
-                    accountContentType=account_type,
-                    accountObjectId=account.pk, isClosed=False, startDate__lte=now, endDate__gte=now,
-                ).get()
                 operation = PaymentOperation.objects.create(
                     kind=PaymentKind.WITHDRAWAL, requestedAmount=amount, executedAt=now, requestId=request_id,
                 )
@@ -110,10 +108,7 @@ class TransactionManagementService:
                     executionTimestamp=now, sourceAcc=account, statement=statement,
                     paymentOperation=operation, terminalId=dispenser.terminal_id,
                 )
-                statement.debitCount += 1
-                statement.totalDebit += amount
-                statement.closingBalance = account.balance
-                statement.save(update_fields=["debitCount", "totalDebit", "closingBalance"])
+                statement.addTransaction(posting)
                 if not dispenser.dispense(amount):
                     raise RuntimeError("Cash payout failed.")
                 cls._audit(event="ATM_WITHDRAWAL", outcome="SUCCESS", actor=actor,
