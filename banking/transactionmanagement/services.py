@@ -10,7 +10,7 @@ from account.models import CheckingAccount
 from businessPartner.models import BankCard, Customer
 from statementsTransactionHistory.models import Statement, Transaction
 from statementsTransactionHistory.services import StatementService
-from transactionmanagement.models import AuditEvent, PaymentKind, PaymentOperation
+from transactionmanagement.models import AuditEvent, PaymentKind, PaymentOperation, WithdrawalChannel
 
 
 class SimulatedCashDispenser:
@@ -61,25 +61,25 @@ class TransactionManagementService:
             return False
 
     @classmethod
-    def withdraw_cash(cls, *, actor, customer: Customer, card_id, pin: str, account_id: int,
-                     bank_bic: str, amount: Decimal, confirm: bool, request_id=None, dispenser=None):
+    def withdraw_cash(cls, *, actor, customer: Customer, account_id: int,
+                     amount: Decimal, request_id=None, channel=WithdrawalChannel.ATM,
+                     bank_bic=None, payout_confirmed=True, cancelled=False, dispenser=None):
         dispenser = dispenser or SimulatedCashDispenser()
         request_id = request_id or uuid.uuid4()
+        event = "OFFICE_WITHDRAWAL" if channel == WithdrawalChannel.OFFICE else "ATM_WITHDRAWAL"
         account = None
         try:
-            if not confirm:
-                cls._audit(event="ATM_WITHDRAWAL", outcome="CANCELLED", actor=actor, request_id=request_id)
-                return False, "Withdrawal cancelled."
+            if not payout_confirmed:
+                cls._audit(event=event, outcome="CANCELLED" if cancelled else "FAILED", actor=actor,
+                           request_id=request_id, details={"reason": "cancelled" if cancelled else "cash_handover_not_confirmed"})
+                return False, "Cash handover was not confirmed."
             if not amount.is_finite() or amount <= 0 or amount != amount.quantize(Decimal("0.01")):
                 raise ValidationError("Enter a positive amount with at most two decimal places.")
 
             with transaction.atomic():
-                card = BankCard.objects.select_for_update().select_related("customer").get(
-                    pk=card_id, customer=customer, is_active=True
-                )
-                if customer.is_deleted or card.is_locked or not card.check_pin(pin):
-                    raise ValidationError("Card authentication failed.")
-                if customer.bank.bic != bank_bic:
+                if customer.is_deleted:
+                    raise ValidationError("Customer is unavailable.")
+                if channel == WithdrawalChannel.ATM and customer.bank.bic != bank_bic:
                     raise ValidationError("Selected institution does not match your bank.")
                 account = CheckingAccount.objects.select_for_update().get(
                     pk=account_id, customerNumber=customer.customer_number, isDeleted=False
@@ -100,23 +100,23 @@ class TransactionManagementService:
                 account.debit(amount)
                 account.save(update_fields=["balance"])
                 operation = PaymentOperation.objects.create(
-                    kind=PaymentKind.WITHDRAWAL, requestedAmount=amount, executedAt=now, requestId=request_id,
+                    kind=PaymentKind.WITHDRAWAL, channel=channel, requestedAmount=amount, executedAt=now, requestId=request_id,
                 )
                 posting = Transaction.objects.create(
-                    id=str(uuid.uuid4()), valueDate=now, description="ATM cash withdrawal", amount=amount,
+                    id=str(uuid.uuid4()), valueDate=now, description=f"{channel.title()} cash withdrawal", amount=amount,
                     paymentReference=str(operation.pk), remittancePurpose="Cash withdrawal",
                     executionTimestamp=now, sourceAcc=account, statement=statement,
-                    paymentOperation=operation, terminalId=dispenser.terminal_id,
+                    paymentOperation=operation, terminalId=dispenser.terminal_id if channel == WithdrawalChannel.ATM else None,
                 )
                 statement.addTransaction(posting)
-                if not dispenser.dispense(amount):
+                if channel == WithdrawalChannel.ATM and not dispenser.dispense(amount):
                     raise RuntimeError("Cash payout failed.")
-                cls._audit(event="ATM_WITHDRAWAL", outcome="SUCCESS", actor=actor,
+                cls._audit(event=event, outcome="SUCCESS", actor=actor,
                            request_id=request_id, account=account, details={"transaction_id": posting.pk})
             return True, "Cash withdrawal completed."
-        except (ValidationError, BankCard.DoesNotExist, CheckingAccount.DoesNotExist,
+        except (ValidationError, CheckingAccount.DoesNotExist,
                 Statement.DoesNotExist, Statement.MultipleObjectsReturned, RuntimeError) as exc:
-            cls._audit(event="ATM_WITHDRAWAL", outcome="FAILED", actor=actor, request_id=request_id,
+            cls._audit(event=event, outcome="FAILED", actor=actor, request_id=request_id,
                        account=account, details={"reason": str(exc)[:240]})
             return False, str(exc)
         except IntegrityError:
@@ -127,6 +127,6 @@ class TransactionManagementService:
                 statement__accountObjectId=account.pk,
             ).exists():
                 return True, "This withdrawal was already processed."
-            cls._audit(event="ATM_WITHDRAWAL", outcome="FAILED", actor=actor, request_id=request_id,
+            cls._audit(event=event, outcome="FAILED", actor=actor, request_id=request_id,
                        account=account, details={"reason": "integrity_constraint"})
             return False, "The withdrawal could not be completed."

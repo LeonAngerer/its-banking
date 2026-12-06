@@ -7,10 +7,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from account.models import CheckingAccount
-from businessPartner.models import Bank, BankCard, Customer
+from businessPartner.models import Bank, BankCard, Customer, Employee
 from statementsTransactionHistory.models import Transaction
 from statementsTransactionHistory.services import StatementService
 from transactionmanagement.models import AuditEvent
+from transactionmanagement.models import PaymentOperation, WithdrawalChannel
 
 
 class CustomerAndATMIntegrationTests(TestCase):
@@ -43,7 +44,7 @@ class CustomerAndATMIntegrationTests(TestCase):
 
     def login_customer(self):
         response = self.client.post(reverse("login"), {"username": "10001", "password": self.password})
-        self.assertRedirects(response, reverse("atm"))
+        self.assertRedirects(response, reverse("withdrawal-options"))
 
     def test_customer_login_and_atm_withdrawal_http_flow(self):
         self.login_customer()
@@ -62,6 +63,7 @@ class CustomerAndATMIntegrationTests(TestCase):
         self.assertEqual(self.statement.totalDebit, Decimal("25.50"))
         self.assertEqual(Transaction.objects.count(), 1)
         self.assertTrue(AuditEvent.objects.filter(event_type="ATM_WITHDRAWAL", outcome="SUCCESS").exists())
+        self.assertEqual(PaymentOperation.objects.get().channel, WithdrawalChannel.ATM)
 
     def test_customer_cannot_withdraw_from_another_customers_account(self):
         other_user = get_user_model().objects.create_user(username="10002", password=self.password)
@@ -114,5 +116,87 @@ class CustomerAndATMIntegrationTests(TestCase):
 
     def test_staff_login_can_reach_admin(self):
         response = self.client.post(reverse("login"), {"username": "operator", "password": self.password})
-        self.assertRedirects(response, reverse("admin:index"))
+        self.assertRedirects(response, reverse("withdrawal-options"))
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
+
+    def test_customer_can_choose_atm_from_withdrawal_screen(self):
+        self.login_customer()
+        response = self.client.get(reverse("withdrawal-options"))
+        self.assertContains(response, reverse("atm"))
+        self.assertNotContains(response, reverse("office-withdrawal"))
+
+
+class OfficeWithdrawalIntegrationTests(CustomerAndATMIntegrationTests):
+    def setUp(self):
+        super().setUp()
+        self.employee = Employee.objects.create(first_name="Office", last_name="Operator", plz="1010",
+                                                city="Vienna", street="Street", bank=self.bank,
+                                                salary=Decimal("3000"), employee_number=20001, user=self.staff)
+
+    def test_staff_without_employee_profile_is_denied(self):
+        self.client.force_login(get_user_model().objects.create_superuser(
+            username="unlinked", email="unlinked@example.test", password=self.password
+        ))
+        self.assertEqual(self.client.get(reverse("office-withdrawal")).status_code, 403)
+
+    def test_staff_can_choose_office_withdrawal(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("withdrawal-options"))
+        self.assertContains(response, reverse("office-withdrawal"))
+        self.assertContains(response, reverse("atm"))
+
+    def test_successful_office_withdrawal_records_employee_actor_and_office_channel(self):
+        self.client.force_login(self.staff)
+        page = self.client.post(reverse("office-withdrawal"), {
+            "action": "lookup", "customer_id": str(self.customer.pk), "request_id": str(uuid.uuid4()),
+        })
+        self.assertContains(page, "checked the customer's ID in person")
+        request_id = page.context["request_id"]
+        page = self.client.post(reverse("office-withdrawal"), {
+            "action": "attest", "id_checked": "yes", "customer_id": str(self.customer.pk),
+            "request_id": request_id,
+        })
+        self.assertContains(page, self.account.iban)
+        response = self.client.post(reverse("office-withdrawal"), {
+            "action": "handover", "cash_handed_over": "yes", "customer_id": str(self.customer.pk),
+            "account_id": str(self.account.pk), "amount": "25.50", "request_id": request_id,
+        })
+        self.assertRedirects(response, reverse("office-withdrawal"))
+        self.account.refresh_from_db()
+        self.statement.refresh_from_db()
+        self.assertEqual(self.account.balance, Decimal("74.50"))
+        self.assertEqual(self.statement.totalDebit, Decimal("25.50"))
+        self.assertEqual(Transaction.objects.count(), 1)
+        self.assertIsNone(Transaction.objects.get().terminalId)
+        operation = PaymentOperation.objects.get()
+        self.assertEqual(operation.channel, WithdrawalChannel.OFFICE)
+        self.assertEqual(AuditEvent.objects.filter(event_type="OFFICE_WITHDRAWAL", outcome="SUCCESS").get().actor, self.staff)
+        self.assertEqual(AuditEvent.objects.filter(event_type="OFFICE_ID_ATTESTATION", outcome="SUCCESS").get().actor, self.staff)
+
+    def test_unconfirmed_handover_does_not_book_withdrawal(self):
+        self.client.force_login(self.staff)
+        request_id = str(uuid.uuid4())
+        response = self.client.post(reverse("office-withdrawal"), {
+            "action": "handover", "customer_id": str(self.customer.pk), "account_id": str(self.account.pk),
+            "amount": "25.50", "request_id": request_id,
+        })
+        self.assertRedirects(response, reverse("office-withdrawal"))
+        self.account.refresh_from_db()
+        self.statement.refresh_from_db()
+        self.assertEqual(self.account.balance, Decimal("100.00"))
+        self.assertEqual(self.statement.debitCount, 0)
+        self.assertEqual(Transaction.objects.count(), 0)
+        self.assertEqual(PaymentOperation.objects.count(), 0)
+        self.assertTrue(AuditEvent.objects.filter(event_type="OFFICE_WITHDRAWAL", outcome="FAILED").exists())
+
+    def test_office_customer_lookup_is_scoped_to_employee_bank(self):
+        other_bank = Bank.objects.create(name="Other", plz="1010", street="Street", city="Vienna", country="AT", bic="OTHERATWW")
+        other_customer = Customer.objects.create(first_name="Other", last_name="Customer", plz="1010", city="Vienna",
+                                                 street="Road", bank=other_bank, salary=Decimal("2000"),
+                                                 customer_number=30001)
+        self.client.force_login(self.staff)
+        page = self.client.post(reverse("office-withdrawal"), {
+            "action": "lookup", "customer_id": str(other_customer.pk), "request_id": str(uuid.uuid4()),
+        })
+        self.assertContains(page, "Customer was not found at your bank.")
+        self.assertTrue(AuditEvent.objects.filter(event_type="OFFICE_ID_ATTESTATION", outcome="REJECTED").exists())

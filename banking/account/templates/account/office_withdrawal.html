@@ -1,0 +1,69 @@
+{% extends "account/base.html" %}
+{% block title %}Office cash withdrawal{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'withdrawal-options' %}">Withdrawals</a><span>/</span>Office</p>
+<div class="page-heading">
+  <div><p class="eyebrow">Staff service</p><h1>Office cash withdrawal</h1><p class="subtitle">Process a customer's in-person withdrawal request.</p></div>
+</div>
+<section class="withdrawal-card office-withdrawal-card" aria-labelledby="office-withdrawal-title">
+  <header class="card-heading">
+    <div class="card-heading-top">
+      <div><h2 id="office-withdrawal-title">Withdrawal details</h2><p class="subtitle">{{ employee.bank.name }} office</p></div>
+      <span class="terminal-label">STAFF SERVICE</span>
+    </div>
+  </header>
+  <div class="card-body">
+    <div class="form-column">
+      {% if stage == "lookup" %}
+        <form method="post" class="office-form">{% csrf_token %}
+          <input type="hidden" name="request_id" value="{{ request_id }}">
+          <input type="hidden" name="action" value="lookup">
+          <div class="field"><label class="field-label" for="customer-id">Customer</label><select id="customer-id" name="customer_id" required>
+            <option value="" selected disabled>Select a customer</option>
+            {% for customer in customers %}<option value="{{ customer.pk }}">{{ customer.customer_number }} - {{ customer.last_name }}, {{ customer.first_name }}</option>{% empty %}<option value="" disabled>No active customers at this bank</option>{% endfor %}
+          </select><span class="field-hint">Only active customers of your bank are listed.</span></div>
+          <div class="form-actions"><button class="button button-primary" type="submit" {% if not customers %}disabled{% endif %}>Continue <span aria-hidden="true">&rarr;</span></button></div>
+        </form>
+      {% elif stage == "attestation" %}
+        <div class="office-customer-summary"><span>Selected customer</span><strong>{{ selected_customer.first_name }} {{ selected_customer.last_name }}</strong><small>Customer number {{ selected_customer.customer_number }}</small></div>
+        <form method="post" class="office-form">{% csrf_token %}
+          <input type="hidden" name="request_id" value="{{ request_id }}">
+          <input type="hidden" name="customer_id" value="{{ selected_customer.pk }}">
+          <input type="hidden" name="action" value="attest">
+          <div class="field"><label class="office-check-label"><input type="checkbox" name="id_checked" value="yes" required><span>I checked the customer's ID in person.</span></label></div>
+          <div class="form-actions"><button class="button button-primary" type="submit">Continue <span aria-hidden="true">&rarr;</span></button></div>
+        </form>
+      {% else %}
+        <div class="office-customer-summary"><span>Selected customer</span><strong>{{ selected_customer.first_name }} {{ selected_customer.last_name }}</strong><small>Customer number {{ selected_customer.customer_number }}</small></div>
+        <form method="post" class="office-form">{% csrf_token %}
+          <input type="hidden" name="request_id" value="{{ request_id }}">
+          <input type="hidden" name="customer_id" value="{{ selected_customer.pk }}">
+          <input type="hidden" name="action" value="handover">
+          <div class="field"><label class="field-label" for="account-id">Debit account</label><select id="account-id" name="account_id" required>
+            {% for account in accounts %}<option value="{{ account.pk }}">{{ account.label }} - ending {{ account.iban|slice:"-4:" }}</option>{% empty %}<option value="" disabled>No active checking accounts</option>{% endfor %}
+          </select><span class="field-hint">Only the customer's active checking accounts are available.</span></div>
+          <div class="field office-amount-field"><label class="field-label" for="amount">Withdrawal amount</label><div class="amount-wrap"><span class="currency" aria-hidden="true">&euro;</span><input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required></div></div>
+          <div class="field"><label class="office-check-label"><input type="checkbox" name="cash_handed_over" value="yes" required><span>I confirm the simulated cash handover succeeded.</span></label></div>
+          <div class="form-footer office-form-footer"><div class="privacy-note">The withdrawal is booked after this confirmation.</div><div class="actions"><button class="button button-primary" type="submit">Complete withdrawal <span aria-hidden="true">&rarr;</span></button></div></div>
+        </form>
+        <form method="post" class="office-cancel-form">{% csrf_token %}
+          <input type="hidden" name="request_id" value="{{ request_id }}">
+          <input type="hidden" name="customer_id" value="{{ selected_customer.pk }}">
+          <input type="hidden" name="action" value="cancel">
+          <button class="button-link" type="submit">Cancel withdrawal</button>
+        </form>
+      {% endif %}
+    </div>
+    <aside class="side-panel" aria-label="Office withdrawal information">
+      <p class="side-title">Office</p>
+      <div class="bank-card"><div class="bank-label"><span class="bank-icon" aria-hidden="true">B</span>Institution</div><p class="bank-name">{{ employee.bank.name }}</p><p class="bank-bic">BIC &middot; {{ employee.bank.bic }}</p></div>
+      <div class="side-divider"></div>
+      <p class="side-title">Before you continue</p>
+      <p class="assurance"><span>1.</span><span>Choose a customer and verify their ID in person.</span></p>
+      <p class="assurance"><span>2.</span><span>Select an active checking account and enter the amount.</span></p>
+      <p class="assurance"><span>3.</span><span>Confirm the simulated cash handover to book the debit.</span></p>
+      <div class="side-note">This is a simulation. The application does not represent physical cash.</div>
+    </aside>
+  </div>
+</section>
+{% endblock %}

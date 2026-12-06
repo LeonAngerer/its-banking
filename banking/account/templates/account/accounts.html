@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-heading">
   <div><p class="eyebrow">Personal banking</p><h1>Welcome back, {{ customer.first_name }}</h1><p class="subtitle">Your accounts at a glance.</p></div>
-  <div class="overview-action"><a class="button button-primary" href="{% url 'atm' %}">Cash withdrawal <span aria-hidden="true">&rarr;</span></a></div>
+  <div class="overview-action"><a class="button button-primary" href="{% url 'withdrawal-options' %}">Cash withdrawal <span aria-hidden="true">&rarr;</span></a></div>
 </div>
 <div class="account-sections">
   <section class="surface account-section" aria-labelledby="checking-heading">

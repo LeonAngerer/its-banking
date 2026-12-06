@@ -4,9 +4,9 @@
 
 ## Scope and user interface
 
-- Implement the simulated ATM cash withdrawal as the first financial use case.
-- Use server-rendered Django templates for customer login, profile and ATM screens. Use Django Admin for staff customer and account management.
-- Do not model real ATM hardware. Office withdrawals and other financial use cases remain outside this first implementation slice.
+- Implement simulated ATM and Office cash withdrawals as financial use cases.
+- Use server-rendered Django templates for customer login, profile, withdrawal choice, ATM and Office screens. Use Django Admin for staff customer and account management.
+- Do not model real ATM hardware or physical cash handling. Office withdrawals use a staff-facing page and confirm simulated cash handover; other financial use cases remain outside this implementation slice.
 - Customers may view their own accounts and update their own permitted profile fields. Staff manage customer and account records. Balances change only through financial services; transaction, payment-operation and statement history is immutable.
 
 ## Authentication and access
@@ -25,6 +25,13 @@
 - Record the simulated dispenser's own terminal identifier separately on the transaction. Do not fabricate an ATM IBAN or BIC.
 - Keep transaction amounts positive. Determine debit/credit direction by matching the statement's account with the transaction's `sourceAcc` or `targetAcc`; reject a posting if the relationship is missing or ambiguous.
 - Use a server-generated idempotency key so repeated withdrawal submissions cannot debit the account twice.
+
+## Office withdrawal behavior
+
+- Require a signed-in Django staff user with a linked `Employee` profile. The employee's bank is the office context; no additional Django permission is required.
+- Staff look up an active customer at that bank and attest to checking the customer's ID in person. Record only the attestation, never document details.
+- Limit account selection to that customer's active checking accounts. Require confirmation that the simulated cash handover succeeded before booking; cancellation or failed handover leaves financial records unchanged and creates an audit outcome.
+- ATM PIN validation and Office ID attestation are entry-path checks. Both paths use the shared withdrawal booking service. Store `ATM` or `OFFICE` on the `PaymentOperation`, and leave `terminalId` empty for Office postings.
 
 ## Statements
 
