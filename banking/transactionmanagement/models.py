@@ -17,11 +17,17 @@ class TradeType(models.TextChoices):
     SELL = "SELL", "Sell"
 
 
+class WithdrawalChannel(models.TextChoices):
+    ATM = "ATM", "ATM"
+    OFFICE = "OFFICE", "Office"
+
+
 class PaymentOperation(models.Model):
     """Immutable record of a completed financial operation."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     kind = models.CharField(max_length=20, choices=PaymentKind.choices)
+    channel = models.CharField(max_length=10, choices=WithdrawalChannel.choices, null=True, blank=True)
     requestedAmount = models.DecimalField(max_digits=15, decimal_places=2)
     sourceIban = models.CharField(max_length=34, null=True, blank=True)
     targetIban = models.CharField(max_length=34, null=True, blank=True)

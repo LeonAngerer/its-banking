@@ -1,0 +1,27 @@
+{% extends "account/base.html" %}
+{% block title %}Choose withdrawal method{% endblock %}
+{% block content %}
+<p class="breadcrumb">Banking<span>/</span>Withdrawals</p>
+<div class="page-heading">
+  <div><p class="eyebrow">Cash services</p><h1>Choose how to withdraw</h1><p class="subtitle">Select the withdrawal service you want to use.</p></div>
+</div>
+<div class="account-sections">
+  {% if can_use_atm %}
+  <section class="surface account-section">
+    <header class="section-heading"><div><h2>ATM withdrawal</h2><p>Withdraw from your own checking account using your bank card and PIN.</p></div></header>
+    <div class="surface-body"><a class="button button-primary" href="{% url 'atm' %}">Continue to ATM <span aria-hidden="true">&rarr;</span></a></div>
+  </section>
+  {% endif %}
+  {% if can_use_office %}
+  <section class="surface account-section">
+    <header class="section-heading"><div><h2>Office withdrawal</h2><p>For staff processing an in-person customer request at {{ employee.bank.name }}.</p></div></header>
+    <div class="surface-body"><a class="button button-primary" href="{% url 'office-withdrawal' %}">Continue to Office <span aria-hidden="true">&rarr;</span></a></div>
+  </section>
+  {% elif user.is_staff %}
+  <section class="surface account-section">
+    <header class="section-heading"><div><h2>Office withdrawal</h2><p>Office access is unavailable until your staff user is linked to an Employee profile.</p></div></header>
+    <div class="surface-body"><a class="button button-secondary" href="{% url 'admin:index' %}">Open staff administration <span aria-hidden="true">&rarr;</span></a></div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

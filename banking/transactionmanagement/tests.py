@@ -38,6 +38,15 @@ class ATMWithdrawalTests(TestCase):
                     account_id=self.account.pk, bank_bic=self.bank.bic, amount=Decimal("25.50"), confirm=True,
                     request_id=uuid.uuid4())
         args.update(overrides)
+        if "card_id" in args and "pin" in args:
+            authenticated = TransactionManagementService.verify_card_pin(
+                card_id=args["card_id"], customer=args["customer"], pin=args["pin"], actor=args["actor"]
+            )
+            if not authenticated:
+                return False, "Card authentication failed."
+        args.pop("card_id", None)
+        args.pop("pin", None)
+        args.pop("confirm", None)
         return TransactionManagementService.withdraw_cash(**args)
 
     def test_success_updates_account_statement_and_creates_one_posting(self):
