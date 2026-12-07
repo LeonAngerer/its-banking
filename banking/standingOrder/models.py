@@ -10,7 +10,7 @@ from django.db.models import F, Q
 
 
 class StandingOrder(models.Model):
-    """A recurring transfer instruction from checking to checking or savings."""
+    """A recurring transfer instruction; it does not execute a transfer itself."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     srcAcc = models.ForeignKey(
@@ -18,10 +18,8 @@ class StandingOrder(models.Model):
         on_delete=models.PROTECT,
         related_name="standing_orders",
     )
-
-    # Account is abstract, so Django cannot create a regular FK to it. A generic
-    # relation represents the diagram's Account target while allowing only the
-    # two supported concrete target types in model validation.
+    # Account is abstract. GenericForeignKey permits the two supported target
+    # types while clean() below explicitly rejects custody/other account types.
     targetContentType = models.ForeignKey(
         ContentType,
         on_delete=models.PROTECT,
@@ -45,9 +43,18 @@ class StandingOrder(models.Model):
             models.Index(fields=("targetContentType", "targetObjectId")),
         ]
         constraints = [
-            models.CheckConstraint(condition=Q(amount__gt=Decimal("0.00")), name="standing_order_amount_positive"),
-            models.CheckConstraint(condition=Q(frequency__gte=1), name="standing_order_frequency_months_gte_1"),
-            models.CheckConstraint(condition=Q(nextExecDate__gte=F("firstExecDate")), name="standing_order_next_after_first"),
+            models.CheckConstraint(
+                condition=Q(amount__gt=Decimal("0.00")),
+                name="standing_order_amount_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(frequency__gte=1),
+                name="standing_order_frequency_months_gte_1",
+            ),
+            models.CheckConstraint(
+                condition=Q(nextExecDate__gte=F("firstExecDate")),
+                name="standing_order_next_after_first",
+            ),
             models.CheckConstraint(
                 condition=Q(endDate__isnull=True) | Q(endDate__gte=F("firstExecDate")),
                 name="standing_order_end_after_first",
@@ -55,21 +62,57 @@ class StandingOrder(models.Model):
         ]
 
     def clean(self):
-        ...
-        '''
         super().clean()
+        errors = {}
 
-        if self.targetAcc is None:
-            raise ValidationError({"targetAcc": "Select a checking or savings account."})
+        source = self.srcAcc if self.srcAcc_id else None
+        if source and source.isDeleted:
+            errors["srcAcc"] = "The source checking account is no longer active."
 
-        from account.models import CheckingAccount, SavingsAccount
+        target = self.targetAcc if self.targetContentType_id and self.targetObjectId else None
+        if target is None:
+            errors["targetAcc"] = "Select an eligible checking or savings account."
+        else:
+            from account.models import CheckingAccount, SavingsAccount
+            from businessPartner.models import Customer
 
-        if not isinstance(self.targetAcc, (CheckingAccount, SavingsAccount)):
-            raise ValidationError({"targetAcc": "A standing order cannot target a custody account."})
+            if not isinstance(target, (CheckingAccount, SavingsAccount)):
+                errors["targetAcc"] = "A standing order cannot target a custody account."
+            elif target.isDeleted:
+                errors["targetAcc"] = "The target account is no longer active."
+            elif source:
+                if isinstance(target, CheckingAccount) and target.pk == source.pk:
+                    errors["targetAcc"] = "Source and target account must be different."
+                else:
+                    source_owner = Customer.objects.filter(
+                        customer_number=source.customerNumber,
+                        is_deleted=False,
+                    ).first()
+                    target_owner = Customer.objects.filter(
+                        customer_number=target.customerNumber,
+                        is_deleted=False,
+                    ).first()
+                    if source_owner is None or target_owner is None:
+                        errors["targetAcc"] = "The source or target account has no active customer."
+                    elif source_owner.bank_id != target_owner.bank_id:
+                        errors["targetAcc"] = "The target account must belong to the same bank."
 
-        if isinstance(self.targetAcc, SavingsAccount) and self.targetAcc.refCheckAcc_id != self.srcAcc_id:
-            raise ValidationError({"targetAcc": "The savings account must reference the source checking account."})
-        '''
+                if isinstance(target, SavingsAccount) and target.refCheckAcc_id != source.pk:
+                    errors["targetAcc"] = (
+                        "The selected savings account must reference the source checking account."
+                    )
+
+        if self.amount is not None and self.amount <= Decimal("0.00"):
+            errors["amount"] = "The amount must be greater than zero."
+        if self.frequency is not None and self.frequency < 1:
+            errors["frequency"] = "The frequency must be at least one month."
+        if self.firstExecDate and self.nextExecDate and self.nextExecDate < self.firstExecDate:
+            errors["nextExecDate"] = "The next execution date cannot be before the first date."
+        if self.endDate and self.firstExecDate and self.endDate < self.firstExecDate:
+            errors["endDate"] = "The end date cannot be before the first execution date."
+
+        if errors:
+            raise ValidationError(errors)
 
     def isDue(self, on: date) -> bool:
         """Return whether this active order is due on the supplied date."""

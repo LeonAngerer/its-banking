@@ -28,6 +28,12 @@ A simulated Django retail banking project. The current implementation includes c
 
 Staff manage customers and accounts in Django Admin and issue/reset cards there. Customer and account deletion are soft deletes; card lock reset is audited. Account balances are read-only in Admin, and statements, transactions, payment operations and audit history cannot be changed there. Staff do not need to create statements manually.
 
+### Standing-order creation
+
+The customer-facing **Standing orders** page is available at `/standing-orders/`. A signed-in customer chooses one of their active checking accounts as the source and an eligible active checking or savings account at the same bank as the target. A savings target is eligible only when its `refCheckAcc` points to the selected source checking account. The customer enters a positive amount, a frequency in whole months, a first execution date and an optional end date, reviews the summary, and confirms creation.
+
+Creation stores a `StandingOrder` instruction and an audit event. It does **not** debit or credit either account, reserve funds, create a `PaymentOperation`, or create a `Transaction`. No scheduler or standing-order execution is included in this use case.
+
 Other financial use cases, such as transfers, deposits and trading, are not implemented in this slice.
 
 ## Run the application with PostgreSQL in Docker

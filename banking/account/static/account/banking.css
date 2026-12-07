@@ -83,3 +83,19 @@ h2 { margin: 0; font-size: 18px; line-height: 1.3; letter-spacing: -.025em; } h3
 @media (max-width: 680px) { .topbar-inner { min-height: 65px; }.main-nav { gap: 12px; }.nav-link { font-size: 10px; }.sign-out { margin-left: 0; font-size: 10px; }.brand { gap: 8px; font-size: 11px; }.brand-mark { width: 31px; height: 31px; }.main-shell { min-height: calc(100vh - 115px); }.page-heading { align-items: start; }.secure-badge { padding: 7px; font-size: 0; }.card-body { grid-template-columns: 1fr; }.side-panel { border-top: 1px solid var(--line); border-left: 0; padding: 20px 22px; }.side-divider { margin: 14px 0; }.account-row { grid-template-columns: minmax(0,1fr) auto; gap: 10px; }.account-kind { display: none; }.account-balance { grid-column: 2; grid-row: 1; } }
 @media (max-width: 480px) { .main-shell { width: min(100% - 26px,1000px); padding-top: 24px; }.site-footer { width: min(100% - 26px,1000px); flex-direction: column; gap: 4px; }.main-nav { gap: 9px; }.nav-link { font-size: 9px; }.brand-name { letter-spacing: .07em; }.user-avatar { width: 28px; height: 28px; }.page-heading { gap: 9px; }.subtitle { max-width: 270px; }.card-heading,.form-column { padding: 20px; }.field-row,.form-grid-two { grid-template-columns: 1fr; gap: 0; }.form-footer,.form-actions { align-items: stretch; flex-direction: column; }.form-actions-right { display: grid; grid-template-columns: 1fr 1fr; }.actions { display: grid; grid-template-columns: 1fr 1.4fr; }.actions .button { padding: 0 9px; }.auth-brand-panel,.auth-form { padding-right: 22px; padding-left: 22px; }.overview-action .button { padding: 0 10px; } }
 @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+
+
+/* Standing-order creation and review */
+.standing-order-form { display: grid; gap: 18px; }
+.standing-order-form .field { min-width: 0; }
+.standing-order-form .field label { display: block; margin-bottom: 7px; color: #354d54; font-size: 11px; font-weight: 700; }
+.standing-order-form .field input, .standing-order-form .field select { width: 100%; min-height: 45px; padding: 0 13px; border: 1px solid #d8e2df; border-radius: 8px; background: #fff; color: var(--ink); font-size: 13px; }
+.standing-order-form .field-help { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; }
+.field-error { margin: 5px 0 0; color: #a13d31; font-size: 11px; }
+.standing-order-summary { margin: 0 0 22px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.standing-order-summary div { padding: 12px 14px; border: 1px solid #e5ece9; border-radius: 9px; background: #fbfcfc; }
+.standing-order-summary dt { margin-bottom: 5px; color: var(--muted); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.standing-order-summary dd { margin: 0; color: var(--ink); font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.standing-order-list { margin-top: 24px; }
+.standing-order-row .account-balance { min-width: 110px; }
+@media (max-width: 600px) { .standing-order-summary { grid-template-columns: 1fr; } }
