@@ -1,0 +1,134 @@
+{% extends "account/base.html" %}
+{% block title %}Standing orders{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">Recurring transfers</p>
+    <h1>Create standing order</h1>
+    <p class="subtitle">Set up a recurring internal transfer instruction at your bank.</p>
+  </div>
+</div>
+
+{% if confirm %}
+<section class="surface narrow-content">
+  <div class="surface-header">
+    <p class="eyebrow">Final review</p>
+    <h2>Review and confirm your standing order</h2>
+    <p class="form-intro">Please check the details. The order is only stored after you confirm.</p>
+  </div>
+  <div class="surface-body">
+    <dl class="standing-order-summary">
+      <div><dt>Source account</dt><dd>{{ form.cleaned_data.source_account.label }} · ending {{ form.cleaned_data.source_account.iban|slice:"-4:" }}</dd></div>
+      <div><dt>Target account</dt><dd>{{ form.cleaned_data.target_account_object.label }} · ending {{ form.cleaned_data.target_account_object.iban|slice:"-4:" }}</dd></div>
+      <div><dt>Amount</dt><dd>€{{ form.cleaned_data.amount|floatformat:2 }}</dd></div>
+      <div><dt>Frequency</dt><dd>Every {{ form.cleaned_data.frequency }} month(s)</dd></div>
+      <div><dt>First execution date</dt><dd>{{ form.cleaned_data.first_exec_date|date:"d.m.Y" }}</dd></div>
+      <div><dt>End date</dt><dd>{% if form.cleaned_data.end_date %}{{ form.cleaned_data.end_date|date:"d.m.Y" }}{% else %}No end date{% endif %}</dd></div>
+      <div><dt>Status</dt><dd>Active</dd></div>
+    </dl>
+    <div class="security-callout">
+      <strong>Important</strong>
+      Creating this standing order does not transfer or reserve money. A future execution process is separate.
+    </div>
+    <form method="post" class="standing-order-form">
+      {% csrf_token %}
+      <input type="hidden" name="source_account" value="{{ form.cleaned_data.source_account.pk }}">
+      <input type="hidden" name="target_account" value="{{ form.cleaned_data.target_account }}">
+      <input type="hidden" name="amount" value="{{ form.cleaned_data.amount }}">
+      <input type="hidden" name="frequency" value="{{ form.cleaned_data.frequency }}">
+      <input type="hidden" name="first_exec_date" value="{{ form.cleaned_data.first_exec_date|date:'Y-m-d' }}">
+      {% if form.cleaned_data.end_date %}<input type="hidden" name="end_date" value="{{ form.cleaned_data.end_date|date:'Y-m-d' }}">{% endif %}
+      <div class="form-actions">
+        <button class="button button-secondary" type="submit" name="action" value="edit">Back and edit</button>
+        <div class="form-actions-right">
+          <button class="button button-primary" type="submit" name="action" value="confirm">Confirm and create order</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</section>
+{% else %}
+<section class="surface narrow-content">
+  <div class="surface-header">
+    <h2>Standing order details</h2>
+    <p class="form-intro">Choose an active checking account as the source and an eligible checking or savings account at the same bank as the target.</p>
+  </div>
+  <div class="surface-body">
+    {% if form.non_field_errors %}<div class="message error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <form method="post" class="standing-order-form">
+      {% csrf_token %}
+      <div class="field">
+        <label for="{{ form.source_account.id_for_label }}">{{ form.source_account.label }}</label>
+        {{ form.source_account }}
+        {% for error in form.source_account.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="field">
+        <label for="{{ form.target_account.id_for_label }}">{{ form.target_account.label }}</label>
+        {{ form.target_account }}
+        {% if form.target_account.help_text %}<small class="field-help">{{ form.target_account.help_text }}</small>{% endif %}
+        {% for error in form.target_account.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="form-grid-two">
+        <div class="field">
+          <label for="{{ form.amount.id_for_label }}">{{ form.amount.label }}</label>
+          {{ form.amount }}
+          {% for error in form.amount.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="field">
+          <label for="{{ form.frequency.id_for_label }}">{{ form.frequency.label }}</label>
+          {{ form.frequency }}
+          {% if form.frequency.help_text %}<small class="field-help">{{ form.frequency.help_text }}</small>{% endif %}
+          {% for error in form.frequency.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+        </div>
+      </div>
+      <div class="form-grid-two">
+        <div class="field">
+          <label for="{{ form.first_exec_date.id_for_label }}">{{ form.first_exec_date.label }}</label>
+          {{ form.first_exec_date }}
+          {% for error in form.first_exec_date.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="field">
+          <label for="{{ form.end_date.id_for_label }}">{{ form.end_date.label }}</label>
+          {{ form.end_date }}
+          {% for error in form.end_date.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+        </div>
+      </div>
+      <div class="security-callout">
+        <strong>Monthly interval</strong>
+        The interval is specified in months. Creating the order only stores the instruction; it does not execute a transfer or change an account balance.
+      </div>
+      <div class="form-actions">
+        <span class="privacy-note">Your order will be saved after a separate confirmation.</span>
+        <div class="form-actions-right">
+          <button class="button button-primary" type="submit" name="action" value="preview">Review order</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+<section class="surface standing-order-list">
+  <div class="surface-header">
+    <h2>Your standing orders</h2>
+    <p class="form-intro">Existing instructions from your checking accounts.</p>
+  </div>
+  <div class="account-list">
+    {% for order in orders %}
+      <article class="account-row standing-order-row">
+        <div class="account-identity">
+          <span class="account-icon" aria-hidden="true">↻</span>
+          <div>
+            <div class="account-label">€{{ order.amount|floatformat:2 }} · every {{ order.frequency }} month(s)</div>
+            <div class="account-number">Next date: {{ order.nextExecDate|date:"d.m.Y" }} · Source: {{ order.srcAcc.label }}</div>
+          </div>
+        </div>
+        <div class="account-kind">{% if order.isActive %}Active{% else %}Inactive{% endif %}</div>
+        <div class="account-balance"><small>End date</small>{% if order.endDate %}{{ order.endDate|date:"d.m.Y" }}{% else %}Open-ended{% endif %}</div>
+      </article>
+    {% empty %}
+      <div class="section-empty">You have not created any standing orders yet.</div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
