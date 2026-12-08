@@ -20,6 +20,11 @@ class Stock(models.Model):
             raise ValidationError("The requested stock quantity is not available.")
         self.quantity -= quantity
 
+    def increaseQuantity(self, quantity: int) -> None:
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+            raise ValidationError("Quantity must be a whole number greater than zero.")
+        self.quantity += quantity
+
     def updatePrice(self, price: Decimal, at: datetime) -> None:
         if not price.is_finite() or price <= 0:
             raise ValidationError("A stock price must be a positive number.")

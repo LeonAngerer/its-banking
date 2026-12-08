@@ -19,6 +19,7 @@
           {% if customer %}<a class="nav-link {% if request.resolver_match.url_name == 'accounts' %}is-active{% endif %}" href="{% url 'accounts' %}">Accounts</a>
           <a class="nav-link {% if request.resolver_match.url_name == 'standing-order-create' %}is-active{% endif %}" href="{% url 'standing-order-create' %}">Standing orders</a>{% endif %}
           {% if customer %}<a class="nav-link {% if request.resolver_match.url_name == 'buy-stocks' %}is-active{% endif %}" href="{% url 'buy-stocks' %}">Stocks</a>
+          <a class="nav-link {% if request.resolver_match.url_name == 'sell-stocks' %}is-active{% endif %}" href="{% url 'sell-stocks' %}">Sell</a>
           <a class="nav-link {% if request.resolver_match.url_name == 'stock-holdings' %}is-active{% endif %}" href="{% url 'stock-holdings' %}">Holdings</a>{% endif %}
           <a class="nav-link {% if request.resolver_match.url_name == 'withdrawal-options' or request.resolver_match.url_name == 'atm' or request.resolver_match.url_name == 'office-withdrawal' %}is-active{% endif %}" href="{% url 'withdrawal-options' %}">Withdrawals</a>
           {% if customer %}<a class="nav-link {% if request.resolver_match.url_name == 'set-card-pin' %}is-active{% endif %}" href="{% url 'set-card-pin' %}">Cards</a>

@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -6,10 +7,11 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from account.models import CheckingAccount
+from account.models import CheckingAccount, CustodyAccount, PurchasedStock
 from businessPartner.models import Bank, BankCard, Customer, Employee
-from statementsTransactionHistory.models import Transaction
+from statementsTransactionHistory.models import Statement, Transaction
 from statementsTransactionHistory.services import StatementService
+from stockMarket.models import Stock
 from transactionmanagement.models import AuditEvent
 from transactionmanagement.models import PaymentOperation, WithdrawalChannel
 
@@ -200,3 +202,65 @@ class OfficeWithdrawalIntegrationTests(CustomerAndATMIntegrationTests):
         })
         self.assertContains(page, "Customer was not found at your bank.")
         self.assertTrue(AuditEvent.objects.filter(event_type="OFFICE_ID_ATTESTATION", outcome="REJECTED").exists())
+
+class CustodyAccountDomainTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user(
+            username="10099", password="a-strong-test-password"
+        )
+        bank = Bank.objects.create(
+            name="Test Bank", plz="1010", street="Street", city="Vienna",
+            country="AT", bic="TESTATWW",
+        )
+        self.customer = Customer.objects.create(
+            first_name="Custody", last_name="Owner", plz="1010", city="Vienna",
+            street="Road", bank=bank, salary=Decimal("2000.00"),
+            customer_number=10099, user=user,
+        )
+        self.checking = CheckingAccount.objects.create(
+            iban="AT000000000000000099", accountNumber="99", label="Everyday",
+            creationDate=timezone.localdate(), customerNumber=10099,
+            balance=Decimal("0.00"), overdraftLimit=Decimal("0.00"),
+        )
+        self.custody = CustodyAccount.objects.create(
+            iban="AT000000000000000098", accountNumber="98", label="Securities",
+            creationDate=timezone.localdate(), customerNumber=10099,
+            refCheckAcc=self.checking,
+        )
+        self.stock = Stock.objects.create(
+            name="Example AG", price=Decimal("10.0000"), quantity=10,
+            isin="AT0000000001",
+        )
+        self.other_stock = Stock.objects.create(
+            name="Other AG", price=Decimal("5.0000"), quantity=10,
+            isin="AT0000000002",
+        )
+
+    def make_lot(self, quantity, remaining, days_ago=0, stock=None):
+        return PurchasedStock.objects.create(
+            custody_account=self.custody,
+            stock=stock or self.stock,
+            purchase_date=timezone.now() - timedelta(days=days_ago),
+            purchase_price=Decimal("8.0000"),
+            purchase_quantity=quantity,
+            remaining_quantity=remaining,
+        )
+
+    def test_get_quantity_and_can_sell_sum_remaining_lots(self):
+        self.make_lot(5, 5, days_ago=2)
+        self.make_lot(4, 0, days_ago=1)
+
+        self.assertEqual(self.custody.getQuantity(self.stock.isin), 5)
+        self.assertTrue(self.custody.canSell(self.stock.isin.lower(), 5))
+        self.assertFalse(self.custody.canSell(self.stock.isin, 6))
+        self.assertFalse(self.custody.canSell(self.stock.isin, 0))
+        self.assertFalse(self.custody.canSell(self.stock.isin, Decimal("1.5")))
+        self.assertFalse(self.custody.canSell(self.other_stock.isin, 1))
+        self.assertFalse(self.custody.canSell("", 1))
+
+    def test_get_holdings_returns_fifo_lots_without_empty_lots(self):
+        older = self.make_lot(2, 2, days_ago=2)
+        newer = self.make_lot(3, 1, days_ago=1)
+        self.make_lot(1, 0, days_ago=3)
+
+        self.assertEqual(list(self.custody.getHoldings()), [older, newer])
