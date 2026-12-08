@@ -99,3 +99,18 @@ h2 { margin: 0; font-size: 18px; line-height: 1.3; letter-spacing: -.025em; } h3
 .standing-order-list { margin-top: 24px; }
 .standing-order-row .account-balance { min-width: 110px; }
 @media (max-width: 600px) { .standing-order-summary { grid-template-columns: 1fr; } }
+
+/* Stock / detail pages */
+.detail-list { margin: 0; display: grid; gap: 0; }
+.detail-list > div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid #edf1ef; font-size: 13px; }
+.detail-list > div:last-child { border-bottom: 0; }
+.detail-list dt { color: var(--muted); }
+.detail-list dd { margin: 0; font-weight: 700; text-align: right; }
+.stock-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.stock-list > li { padding: 14px 0; border-bottom: 1px solid #edf1ef; font-size: 13px; color: #354d54; }
+.stock-list > li:last-child { border-bottom: 0; }
+.stock-list .stock-meta { color: var(--muted); font-size: 11px; margin-top: 4px; }
+.pill { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 99px; background: #f3ece6; color: #8a5a3a; font-size: 10px; font-weight: 700; }
+.pill-good { background: #e8f4f0; color: #2a6d5d; }
+.holding-lot { margin-top: 8px; padding: 10px 12px; border: 1px solid #edf1ef; border-radius: 8px; background: #fbfcfc; font-size: 11px; color: #5f7479; }
+.inline-actions { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
