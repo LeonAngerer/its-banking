@@ -1,1 +1,20 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Profile</title></head><body><h1>Update profile</h1><form method="post">{% csrf_token %}<p><label>First name <input name="first_name" value="{{ customer.first_name }}" required></label></p><p><label>Last name <input name="last_name" value="{{ customer.last_name }}" required></label></p><p><label>Postal code <input name="plz" value="{{ customer.plz }}" required></label></p><p><label>City <input name="city" value="{{ customer.city }}" required></label></p><p><label>Street <input name="street" value="{{ customer.street }}" required></label></p><button>Save</button></form><a href="{% url 'accounts' %}">Back</a></body></html>
+{% extends "account/base.html" %}
+{% block title %}Profile{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'accounts' %}">Accounts</a><span>/</span>Profile</p>
+<div class="page-heading"><div><p class="eyebrow">Personal details</p><h1>Your profile</h1><p class="subtitle">Keep your contact and address details up to date.</p></div></div>
+<section class="surface narrow-content" aria-labelledby="profile-heading">
+  <header class="surface-header"><h2 id="profile-heading">Contact information</h2></header>
+  <form method="post" class="surface-body stacked-form">
+    {% csrf_token %}
+    <div class="form-grid-two">
+      <div class="field"><label class="field-label" for="first-name">First name</label><input id="first-name" name="first_name" value="{{ customer.first_name }}" maxlength="100" autocomplete="given-name" required></div>
+      <div class="field"><label class="field-label" for="last-name">Last name</label><input id="last-name" name="last_name" value="{{ customer.last_name }}" maxlength="100" autocomplete="family-name" required></div>
+      <div class="field"><label class="field-label" for="plz">Postal code</label><input id="plz" name="plz" value="{{ customer.plz }}" maxlength="20" autocomplete="postal-code" required></div>
+      <div class="field"><label class="field-label" for="city">City</label><input id="city" name="city" value="{{ customer.city }}" maxlength="100" autocomplete="address-level2" required></div>
+      <div class="field"><label class="field-label" for="street">Street address</label><input id="street" name="street" value="{{ customer.street }}" maxlength="255" autocomplete="street-address" required></div>
+    </div>
+    <div class="form-actions"><a class="button-link" href="{% url 'accounts' %}">&larr; Back to accounts</a><div class="form-actions-right"><button class="button button-primary" type="submit">Save changes</button></div></div>
+  </form>
+</section>
+{% endblock %}

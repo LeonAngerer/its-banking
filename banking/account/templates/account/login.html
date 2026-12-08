@@ -1,4 +1,15 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Banking sign in</title></head><body>
-<h1>Customer and staff sign in</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Sign in</button></form>
-</body></html>
+{% extends "account/base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="auth-layout">
+  <section class="surface auth-card" aria-labelledby="login-heading">
+    <header class="auth-brand-panel"><p class="eyebrow">Welcome</p><h1 id="login-heading">Sign in to your bank</h1><p>Secure access to your accounts and banking services.</p></header>
+    <form method="post" class="auth-form" autocomplete="on">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button class="button button-primary" type="submit">Sign in securely</button>
+      <p class="auth-footnote">Customer? Use your customer number as your username.</p>
+    </form>
+  </section>
+</div>
+{% endblock %}

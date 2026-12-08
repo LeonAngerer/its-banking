@@ -1,0 +1,44 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}Banking{% endblock %} — Your Bank</title>
+  <link rel="stylesheet" href="{% static 'account/banking.css' %}?v=1">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{% if user.is_authenticated %}{% url 'accounts' %}{% else %}{% url 'login' %}{% endif %}" aria-label="Your Bank home">
+        <span class="brand-mark" aria-hidden="true">N</span><span class="brand-name">YOUR BANK</span>
+      </a>
+      {% if user.is_authenticated %}
+        <nav class="main-nav" aria-label="Main navigation">
+          <a class="nav-link {% if request.resolver_match.url_name == 'accounts' %}is-active{% endif %}" href="{% url 'accounts' %}">Accounts</a>
+          <a class="nav-link {% if request.resolver_match.url_name == 'atm' %}is-active{% endif %}" href="{% url 'atm' %}">ATM</a>
+          <a class="nav-link {% if request.resolver_match.url_name == 'stock-holdings' %}is-active{% endif %}" href="{% url 'stock-holdings' %}">Holdings</a>
+          <a class="nav-link {% if request.resolver_match.url_name == 'buy-stocks' or request.resolver_match.url_name == 'purchase-confirmation' %}is-active{% endif %}" href="{% url 'buy-stocks' %}">Buy</a>
+          <a class="nav-link {% if request.resolver_match.url_name == 'sell-stocks' or request.resolver_match.url_name == 'sale-confirmation' %}is-active{% endif %}" href="{% url 'sell-stocks' %}">Sell</a>
+          <a class="nav-link {% if request.resolver_match.url_name == 'set-card-pin' %}is-active{% endif %}" href="{% url 'set-card-pin' %}">Cards</a>
+          <a class="nav-link {% if request.resolver_match.url_name == 'profile' %}is-active{% endif %}" href="{% url 'profile' %}">Profile</a>
+          {% if user.is_staff %}<a class="nav-link" href="{% url 'admin:index' %}">Admin</a>{% endif %}
+        </nav>
+        <div class="user-menu">
+          <span class="user-avatar" aria-hidden="true">{% if customer %}{{ customer.first_name|first|upper }}{% elif user.is_staff %}{{ user.username|first|upper }}{% endif %}</span>
+          <span class="user-name">{% if customer %}{{ customer.first_name }} {{ customer.last_name }}{% elif user.is_staff %}{{ user.username }}{% endif %}</span>
+          <a class="sign-out" href="{% url 'logout' %}">Sign out</a>
+        </div>
+      {% else %}
+        <span class="secure-label"><span class="secure-dot"></span> Secure banking</span>
+      {% endif %}
+    </div>
+  </header>
+  <main class="main-shell">
+    {% if messages %}<div class="message-stack" aria-live="polite">{% for message in messages %}<div class="message {{ message.tags }}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer"><span>Protected banking session</span><span>For your security, sign out when you are finished.</span></footer>
+</body>
+</html>

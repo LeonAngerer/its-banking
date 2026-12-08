@@ -1,4 +1,26 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Set card PIN</title></head><body>
-<h1>Set or change card PIN</h1>{% for message in messages %}<p>{{ message }}</p>{% endfor %}
-<form method="post">{% csrf_token %}<label>Card <select name="card_id" required>{% for card in cards %}<option value="{{ card.pk }}">{{ card }}</option>{% endfor %}</select></label><p><label>Four-digit PIN <input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label></p><p><label>Confirm PIN <input name="confirmation" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label></p><button>Save PIN</button></form><a href="{% url 'accounts' %}">Back</a>
-</body></html>
+{% extends "account/base.html" %}
+{% block title %}Card PIN{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'accounts' %}">Accounts</a><span>/</span>Cards<span>/</span>Card PIN</p>
+<div class="page-heading"><div><p class="eyebrow">Card security</p><h1>Set your card PIN</h1><p class="subtitle">Choose a private four-digit PIN for simulated ATM withdrawals.</p></div></div>
+<section class="surface narrow-content" aria-labelledby="pin-heading">
+  <header class="surface-header"><h2 id="pin-heading">PIN settings</h2></header>
+  <div class="surface-body">
+    <div class="security-callout"><strong>Keep your PIN private</strong>Never share it with anyone. Three incorrect attempts will lock the card; staff must reset a locked card.</div>
+    {% if cards %}
+    <form method="post" class="stacked-form">
+      {% csrf_token %}
+      <div class="field"><label class="field-label" for="card-id">Active card</label><select id="card-id" name="card_id" required>{% for card in cards %}<option value="{{ card.pk }}">Card {{ forloop.counter }}</option>{% endfor %}</select></div>
+      <div class="form-grid-two">
+        <div class="field"><label class="field-label" for="pin">Four-digit PIN</label><input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" placeholder="Enter 4 digits" required></div>
+        <div class="field"><label class="field-label" for="confirmation">Confirm PIN</label><input id="confirmation" name="confirmation" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" placeholder="Re-enter PIN" required></div>
+      </div>
+      <div class="form-actions"><a class="button-link" href="{% url 'accounts' %}">&larr; Back to accounts</a><div class="form-actions-right"><button class="button button-primary" type="submit">Save PIN</button></div></div>
+    </form>
+    {% else %}
+      <div class="empty-state">There are no active, unlocked cards available for PIN setup. Please contact bank staff if you need a card issued or unlocked.</div>
+      <p style="margin:18px 0 0"><a class="button-link" href="{% url 'accounts' %}">&larr; Back to accounts</a></p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
