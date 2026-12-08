@@ -72,6 +72,22 @@ class CustodyAccount(Account):
     )
     '''
 
+    def addPurchase(self, *, stock, quantity: int, purchase_price: Decimal, purchase_date):
+        """Create a purchase lot (diagram-aligned helper, additive)."""
+
+        if not isinstance(quantity, int) or quantity <= 0:
+            raise ValidationError("Quantity must be a whole number greater than zero.")
+        if not purchase_price.is_finite() or purchase_price <= 0:
+            raise ValidationError("A stock price must be a positive number.")
+        return PurchasedStock.objects.create(
+            custody_account=self,
+            stock=stock,
+            purchase_date=purchase_date,
+            purchase_price=purchase_price,
+            purchase_quantity=quantity,
+            remaining_quantity=quantity,
+        )
+
 class PurchasedStock(models.Model):
     id = models.BigAutoField(primary_key=True)
     custody_account = models.ForeignKey(

@@ -34,16 +34,43 @@ class Statement(models.Model):
     )
 
     def containsValueDate(self, date: datetime) -> bool:
-        ...
+        return self.startDate <= date <= self.endDate
 
     def addTransaction(self, tx: "Transaction") -> None:
-        ...
+        """Update statement totals for a posting belonging to this statement."""
+
+        if tx.statement_id != self.pk:
+            raise ValueError("Transaction does not belong to this statement.")
+        if self.isClosed:
+            raise ValueError("Cannot add a transaction to a closed statement.")
+        if not self.containsValueDate(tx.valueDate):
+            raise ValueError("Transaction value date is outside this statement period.")
+        if tx.isCredit():
+            self.creditCount += 1
+            self.totalCredit += tx.amount
+        else:
+            self.debitCount += 1
+            self.totalDebit += tx.amount
+        self.closingBalance = self.calculateClosingBalance()
+        self.save(
+            update_fields=[
+                "creditCount",
+                "totalCredit",
+                "debitCount",
+                "totalDebit",
+                "closingBalance",
+            ]
+        )
 
     def calculateClosingBalance(self) -> Decimal:
-        ...
+        return self.openingBalance + self.totalCredit - self.totalDebit
 
     def close(self) -> None:
-        ...
+        if self.isClosed:
+            return
+        self.closingBalance = self.calculateClosingBalance()
+        self.isClosed = True
+        self.save(update_fields=["closingBalance", "isClosed"])
 
 
 class Transaction(models.Model):

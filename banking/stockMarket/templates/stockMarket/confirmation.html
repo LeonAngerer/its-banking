@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Purchase confirmation</title></head><body>
+<h1>Stock purchase confirmation</h1><nav><a href="{% url 'accounts' %}">Accounts</a> | <a href="{% url 'buy-stocks' %}">Buy stocks</a> | <a href="{% url 'stock-holdings' %}">Holdings</a> | <a href="{% url 'logout' %}">Sign out</a></nav>
+{% for message in messages %}<p>{{ message }}</p>{% endfor %}
+<p>The stock purchase was completed and your holdings were updated.</p>
+<h2>Purchase details</h2>
+<ul>
+  <li>Stock: {{ trade.stock.name }} ({{ trade.stock.isin }})</li>
+  <li>Quantity: {{ trade.quantity }}</li>
+  <li>Execution price: {{ trade.executionPrice }} EUR</li>
+  <li>Total: {{ trade.getTotalValue }} EUR</li>
+  <li>Executed at: {{ trade.executedAt }}</li>
+  <li>Custody account: {{ trade.custodyAccount.label }} &mdash; {{ trade.custodyAccount.iban }}</li>
+  <li>Settlement checking account: {{ trade.custodyAccount.refCheckAcc.label }} &mdash; {{ trade.custodyAccount.refCheckAcc.iban }}</li>
+  <li>Payment operation: {{ trade.paymentOperation_id }}</li>
+</ul>
+<h2>Updated holdings for this custody account</h2>
+<ul>
+{% for lot in holdings %}
+  <li>{{ lot.stock.name }} ({{ lot.stock.isin }}) &middot; remaining {{ lot.remaining_quantity }} of {{ lot.purchase_quantity }} &middot; purchase price {{ lot.purchase_price }} EUR &middot; cost {{ lot.getRemainingCost }} EUR &middot; market value {{ lot.getMarketValue }} EUR</li>
+{% empty %}
+  <li>No holdings remain in this custody account.</li>
+{% endfor %}
+</ul>
+</body></html>

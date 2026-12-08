@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Holdings</title></head><body>
+<h1>Stock holdings</h1><nav><a href="{% url 'accounts' %}">Accounts</a> | <a href="{% url 'buy-stocks' %}">Buy stocks</a> | <a href="{% url 'atm' %}">ATM withdrawal</a> | <a href="{% url 'logout' %}">Sign out</a></nav>
+{% for message in messages %}<p>{{ message }}</p>{% endfor %}
+<h2>Custody accounts</h2>
+<ul>
+{% for account in custody_accounts %}
+  <li>{{ account.label }} &middot; {{ account.iban }} &middot; settles through {{ account.refCheckAcc.label }} ({{ account.refCheckAcc.iban }})</li>
+{% empty %}
+  <li>No custody accounts are available.</li>
+{% endfor %}
+</ul>
+<h2>Purchased stock lots</h2>
+<ul>
+{% for lot in lots %}
+  <li>{{ lot.custody_account.label }} &middot; {{ lot.stock.name }} ({{ lot.stock.isin }}) &middot; remaining {{ lot.remaining_quantity }} of {{ lot.purchase_quantity }} &middot; purchase price {{ lot.purchase_price }} EUR &middot; cost {{ lot.getRemainingCost }} EUR &middot; market value {{ lot.getMarketValue }} EUR &middot; purchased {{ lot.purchase_date }}</li>
+{% empty %}
+  <li>No stock holdings are available.</li>
+{% endfor %}
+</ul>
+</body></html>

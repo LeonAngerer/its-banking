@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Buy stocks</title></head><body>
-<h1>Buy stocks</h1><nav><a href="{% url 'accounts' %}">Accounts</a> | <a href="{% url 'atm' %}">ATM withdrawal</a> | <a href="{% url 'profile' %}">Profile</a> | <a href="{% url 'logout' %}">Sign out</a></nav>
+<h1>Buy stocks</h1><nav><a href="{% url 'accounts' %}">Accounts</a> | <a href="{% url 'stock-holdings' %}">Holdings</a> | <a href="{% url 'atm' %}">ATM withdrawal</a> | <a href="{% url 'profile' %}">Profile</a> | <a href="{% url 'logout' %}">Sign out</a></nav>
 {% for message in messages %}<p>{{ message }}</p>{% endfor %}
 {% if preview %}
 <h2>Confirm purchase</h2>

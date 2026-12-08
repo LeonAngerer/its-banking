@@ -1,4 +1,3 @@
-import calendar
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -10,23 +9,17 @@ from django.utils import timezone
 from account.models import CheckingAccount, CustodyAccount, PurchasedStock
 from businessPartner.models import BankCard, Customer
 from statementsTransactionHistory.models import Statement, Transaction
+from statementsTransactionHistory.services import StatementService
 from stockMarket.market_data import MarketDataError
 from stockMarket.models import Stock
 from stockMarket.services import StockMarketService
+from transactionmanagement.audit import AuditService
 from transactionmanagement.models import (
-    AuditEvent,
     PaymentKind,
     PaymentOperation,
     StockTrade,
     TradeType,
 )
-
-
-def _one_month_later(moment):
-    year = moment.year + (moment.month // 12)
-    month = moment.month % 12 + 1
-    day = min(moment.day, calendar.monthrange(year, month)[1])
-    return moment.replace(year=year, month=month, day=day)
 
 
 class SimulatedCashDispenser:
@@ -40,49 +33,20 @@ class SimulatedCashDispenser:
 class TransactionManagementService:
     @staticmethod
     def _audit(*, event: str, outcome: str, actor, request_id, account=None, details=None):
-        AuditEvent.objects.create(
-            event_type=event,
+        return AuditService.record(
+            event=event,
             outcome=outcome,
-            actor=actor if getattr(actor, "is_authenticated", False) else None,
+            actor=actor,
             request_id=request_id,
-            related_type=account.__class__.__name__ if account else "",
-            related_id=str(account.pk) if account else "",
-            details=details or {},
+            account=account,
+            details=details,
         )
 
-    @staticmethod
-    def _get_or_create_statement(*, account, now):
-        """Return the open statement covering ``now``, creating one if needed."""
+    @classmethod
+    def buyStock(cls, **kwargs):
+        """Diagram-aligned alias for ``purchase_stock`` (additive, no duplicate logic)."""
 
-        account_type = ContentType.objects.get_for_model(account)
-        open_statements = Statement.objects.select_for_update().filter(
-            accountContentType=account_type,
-            accountObjectId=account.pk,
-            isClosed=False,
-        )
-        statement = open_statements.filter(startDate__lte=now, endDate__gte=now).first()
-        if statement is not None:
-            return statement
-        if open_statements.exists():
-            raise ValidationError(
-                "An open statement exists but does not cover the current date. "
-                "Ask staff to correct the statement period."
-            )
-        previous = Statement.objects.filter(
-            accountContentType=account_type,
-            accountObjectId=account.pk,
-            successor__isnull=True,
-        ).order_by("-endDate").first()
-        return Statement.objects.create(
-            accountContentType=account_type,
-            accountObjectId=account.pk,
-            startDate=now,
-            endDate=_one_month_later(now),
-            openingBalance=account.balance,
-            closingBalance=account.balance,
-            createdAt=now,
-            predecessor=previous,
-        )
+        return cls.purchase_stock(**kwargs)
 
     @classmethod
     def purchase_stock(cls, *, actor, customer: Customer, custody_account_id: int, isin: str,
@@ -167,7 +131,9 @@ class TransactionManagementService:
                 if not checking.canDebit(total):
                     raise ValidationError("Insufficient available funds.")
 
-                statement = cls._get_or_create_statement(account=checking, now=now)
+                statement = StatementService.get_or_create_open_statement(
+                    checking, now, for_update=True
+                )
 
                 checking.debit(total)
                 checking.save(update_fields=["balance"])
@@ -214,11 +180,8 @@ class TransactionManagementService:
                     statement=statement,
                     paymentOperation=operation,
                 )
-                statement.debitCount += 1
-                statement.totalDebit += total
-                statement.closingBalance = checking.balance
-                statement.save(
-                    update_fields=["debitCount", "totalDebit", "closingBalance"]
+                StatementService.record_debit(
+                    statement, amount=total, closing_balance=checking.balance
                 )
                 cls._audit(
                     event="STOCK_PURCHASE",
@@ -324,10 +287,9 @@ class TransactionManagementService:
                 now = timezone.now()
                 account.debit(amount)
                 account.save(update_fields=["balance"])
-                statement = Statement.objects.select_for_update().filter(
-                    accountContentType=account_type,
-                    accountObjectId=account.pk, isClosed=False, startDate__lte=now, endDate__gte=now,
-                ).get()
+                statement = StatementService.require_open_statement(
+                    account, now, for_update=True
+                )
                 operation = PaymentOperation.objects.create(
                     kind=PaymentKind.WITHDRAWAL, requestedAmount=amount, executedAt=now, requestId=request_id,
                 )
@@ -337,10 +299,9 @@ class TransactionManagementService:
                     executionTimestamp=now, sourceAcc=account, statement=statement,
                     paymentOperation=operation, terminalId=dispenser.terminal_id,
                 )
-                statement.debitCount += 1
-                statement.totalDebit += amount
-                statement.closingBalance = account.balance
-                statement.save(update_fields=["debitCount", "totalDebit", "closingBalance"])
+                StatementService.record_debit(
+                    statement, amount=amount, closing_balance=account.balance
+                )
                 if not dispenser.dispense(amount):
                     raise RuntimeError("Cash payout failed.")
                 cls._audit(event="ATM_WITHDRAWAL", outcome="SUCCESS", actor=actor,

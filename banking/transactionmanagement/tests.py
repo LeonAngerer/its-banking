@@ -411,3 +411,19 @@ class StockPurchaseTests(TestCase):
         self.assertTrue(ok, message)
         self.assertEqual(StockTrade.objects.count(), 2)
 
+    def test_buystock_alias_delegates_to_purchase_stock(self):
+        ok, message = TransactionManagementService.buyStock(
+            actor=self.user,
+            customer=self.customer,
+            custody_account_id=self.custody.pk,
+            isin=self.stock.isin,
+            quantity=1,
+            confirm=True,
+            expected_price=Decimal("10.0000"),
+            request_id=uuid.uuid4(),
+            gateway=self.gateway,
+        )
+
+        self.assertTrue(ok, message)
+        self.assertEqual(StockTrade.objects.count(), 1)
+
