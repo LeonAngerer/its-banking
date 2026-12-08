@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Buy stocks</title></head><body>
+<h1>Buy stocks</h1><nav><a href="{% url 'accounts' %}">Accounts</a> | <a href="{% url 'atm' %}">ATM withdrawal</a> | <a href="{% url 'profile' %}">Profile</a> | <a href="{% url 'logout' %}">Sign out</a></nav>
+{% for message in messages %}<p>{{ message }}</p>{% endfor %}
+{% if preview %}
+<h2>Confirm purchase</h2>
+<p>{{ preview.quantity }} &times; {{ preview.stock.name }} ({{ preview.stock.isin }}) at {{ preview.quote.price }} {{ preview.quote.currency }} = <strong>{{ preview.total }} {{ preview.quote.currency }}</strong></p>
+<p>Settlement account: {{ preview.custody.refCheckAcc.label }} &mdash; {{ preview.custody.refCheckAcc.iban }} (available {{ preview.custody.refCheckAcc.getAvailableFunds }})</p>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="request_id" value="{{ request_id }}">
+<input type="hidden" name="custody_account_id" value="{{ preview.custody.pk }}">
+<input type="hidden" name="isin" value="{{ preview.stock.isin }}">
+<input type="hidden" name="quantity" value="{{ preview.quantity }}">
+<input type="hidden" name="expected_price" value="{{ preview.quote.price }}">
+<button name="action" value="confirm">Confirm purchase</button> <button name="action" value="cancel" formnovalidate>Cancel</button>
+</form>
+<p><a href="{% url 'buy-stocks' %}">Start over</a></p>
+{% else %}
+<h2>Custody accounts</h2>
+<ul>{% for account in custody_accounts %}<li>{{ account.label }} &middot; {{ account.iban }} &middot; settles through {{ account.refCheckAcc.label }} ({{ account.refCheckAcc.iban }})</li>{% empty %}<li>No custody accounts are available. Ask staff to open one.</li>{% endfor %}</ul>
+<h2>Available stocks</h2>
+<ul>{% for stock in stocks %}<li>{{ stock.name }} &middot; {{ stock.isin }} &middot; {{ stock.price }} EUR &middot; {{ stock.quantity }} available{% if stock.isin in purchased_isins %} &middot; already bought today{% endif %}</li>{% empty %}<li>No stocks are available.</li>{% endfor %}</ul>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="request_id" value="{{ request_id }}">
+<p><label>Custody account <select name="custody_account_id" required>{% for account in custody_accounts %}<option value="{{ account.pk }}">{{ account.label }} &mdash; {{ account.iban }}</option>{% endfor %}</select></label></p>
+<p><label>Stock <select name="isin" required>{% for stock in stocks %}<option value="{{ stock.isin }}">{{ stock.name }} ({{ stock.isin }}) &mdash; {{ stock.price }} EUR{% if stock.isin in purchased_isins %} &mdash; bought today{% endif %}</option>{% endfor %}</select></label></p>
+<p><label>Quantity <input name="quantity" type="number" min="1" step="1" required></label></p>
+<button name="action" value="preview">Review purchase</button>
+</form>
+{% endif %}
+</body></html>

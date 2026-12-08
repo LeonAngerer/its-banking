@@ -18,7 +18,7 @@ The project instructions give this precedence: original assignment for exact man
 
 Build a simulated Django-based retail banking system for private customers. The design covers customer and account management, cash operations, transfers (including interbank transfers), securities trading, statements and transaction history, and monthly-interval standing orders. User interaction may occur through net banking, a bank office, or a simulated ATM. Market prices come from an external API boundary. This is a software-design project: implement only the scope supported by the assignment and current clarifications.
 
-Current workspace contents are design artifacts and diagram-generation files, not an established Django application structure. Inspect the repository before assuming app names, existing models, database, deployment setup, or API provider.
+The workspace now contains a Django application under `banking/` alongside the design artifacts and diagram-generation files. The implemented financial slice is the simulated ATM withdrawal plus the stock-purchase (BUY) use case; other use cases are still design work. Inspect the repository before assuming app names, existing models, database, deployment setup, or API provider.
 
 ## Current design artifacts
 
@@ -61,7 +61,7 @@ The component architecture is centered on **Transactionmanagement**. Do not rest
 
 ## Rules and their status
 
-The project instructions explicitly report these later instructor clarifications; treat them as authoritative over conflicting v1.3 wording: interbank transfers are included; custody accounts have no cash balance and cash settlement uses checking accounts; standing orders cannot target custody accounts and their frequency is a month interval; the ATM is simulated; market data comes from an API; and the latest reported stock rule limits successful BUYs by ISIN/day. The exact scope and day boundary of that last rule still needs the knowledge file.
+The project instructions explicitly report these later instructor clarifications; treat them as authoritative over conflicting v1.3 wording: interbank transfers are included; custody accounts have no cash balance and cash settlement uses checking accounts; standing orders cannot target custody accounts and their frequency is a month interval; the ATM is simulated; market data comes from an API; and the latest reported stock rule limits successful BUYs by ISIN/day. The team resolved the scope of that stock rule on 3 December 2026: one successful BUY per customer per ISIN per Europe/Vienna calendar day (see `PROJECT_DECISIONS.md`).
 
 Other constraints below are from the current diagrams/revision notes or are implementation recommendations, not independently verified assignment requirements. Preserve them as the current design unless an instructor clarification or source document says otherwise.
 
@@ -82,11 +82,11 @@ Other constraints below are from the current diagrams/revision notes or are impl
 
 ### Clarification plus diagram design: securities
 
-- Retrieve quotes through `MarketDataGateway`; keep provider-specific response parsing outside domain logic. An adapter that maps API payloads to domain quote/stock values is a recommendation, not a selected provider or mandated pattern. No API provider has been confirmed here.
-- Before purchase, check positive quantity, stock availability, checking funds, customer confirmation against the displayed price, and the latest reported successful-BUY-per-ISIN/day rule. The exact uniqueness scope/day boundary should be verified from the knowledge file; do not silently broaden it to all customers or narrow it to one account.
+- Retrieve quotes through `MarketDataGateway`; keep provider-specific response parsing outside domain logic. The adapter pattern is implemented: the default `DatabaseMarketDataAdapter` reads `Stock` rows, and `MARKET_DATA_ADAPTER` selects another adapter by dotted path. No real API provider has been confirmed here.
+- Before purchase, check positive quantity, stock availability, checking funds, customer confirmation against the displayed price, and the successful-BUY-per-ISIN/day rule. The decided scope is one successful BUY per customer per ISIN per Europe/Vienna calendar day; do not silently broaden it to all customers or narrow it to one custody account.
 - Recheck funds, stock quantity and the daily rule while locks are held. Commit the checking debit, stock inventory change, `PurchasedStock` lot, immutable `StockTrade`, `PaymentOperation`, local `Transaction`, statement update and audit outcome consistently. A failed attempt must not leave financial or holdings changes.
 - A partial sale reduces `PurchasedStock.remainingQuantity`; never rewrite its original `purchaseQuantity`. Record a new SELL `StockTrade` with the sold quantity and execution price, credit the linked checking account and write the corresponding posting atomically.
-- Local stock quantity/inventory is a diagram proposal. Stock replenishment, lot-allocation policy, quote freshness, fees/tax, fractional shares and custody reporting details remain open unless the source documents settle them.
+- Local stock quantity/inventory is implemented as bank-held inventory checked and decreased under lock. Stock replenishment, lot-allocation policy, quote freshness, fees/tax, fractional shares and custody reporting details remain open unless the source documents settle them.
 
 ### Diagram/revision-note design: statements and transaction history
 
@@ -114,7 +114,7 @@ These are implementation recommendations consistent with the diagrams:
 
 ## Unresolved decisions — keep visible
 
-Verify these against `Banking_Project_Knowledge_v1_3.md` or ask before choosing a policy: exact interbank ledger/settlement boundary; scope and day boundary of the ISIN/day purchase restriction; standing-order month-end/missed-run/retry rules; quote freshness/provider; fees/taxes/fractional-share support; stock inventory replenishment; custody statement/report format; overdraft policy; and any exact external settlement states. Branch-specific BICs are not specified; do not invent them.
+Verify these against `Banking_Project_Knowledge_v1_3.md` or ask before choosing a policy: exact interbank ledger/settlement boundary; standing-order month-end/missed-run/retry rules; real market-data provider, quote freshness and provider failure policy; fees/taxes/fractional-share support; stock inventory replenishment; stock sale and lot-allocation policy; custody statement/report format; overdraft policy; and any exact external settlement states. The per-customer/per-ISIN Europe/Vienna daily BUY scope is resolved in `PROJECT_DECISIONS.md`. Branch-specific BICs are not specified; do not invent them.
 
 ## Guidance for future agents
 
