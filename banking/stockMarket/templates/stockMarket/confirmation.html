@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Purchase confirmation</title></head><body>
-<h1>Stock purchase confirmation</h1><nav><a href="{% url 'accounts' %}">Accounts</a> | <a href="{% url 'buy-stocks' %}">Buy stocks</a> | <a href="{% url 'stock-holdings' %}">Holdings</a> | <a href="{% url 'logout' %}">Sign out</a></nav>
+<h1>Stock purchase confirmation</h1><nav><a href="{% url 'accounts' %}">Accounts</a> | <a href="{% url 'buy-stocks' %}">Buy stocks</a> | <a href="{% url 'sell-stocks' %}">Sell stocks</a> | <a href="{% url 'stock-holdings' %}">Holdings</a> | <a href="{% url 'logout' %}">Sign out</a></nav>
 {% for message in messages %}<p>{{ message }}</p>{% endfor %}
 <p>The stock purchase was completed and your holdings were updated.</p>
 <h2>Purchase details</h2>

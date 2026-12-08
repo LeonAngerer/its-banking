@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sell stocks</title></head><body>
+<h1>Sell stocks</h1><nav><a href="{% url 'accounts' %}">Accounts</a> | <a href="{% url 'buy-stocks' %}">Buy stocks</a> | <a href="{% url 'sell-stocks' %}">Sell stocks</a> | <a href="{% url 'stock-holdings' %}">Holdings</a> | <a href="{% url 'atm' %}">ATM withdrawal</a> | <a href="{% url 'profile' %}">Profile</a> | <a href="{% url 'logout' %}">Sign out</a></nav>
+{% for message in messages %}<p>{{ message }}</p>{% endfor %}
+{% if preview %}
+<h2>Confirm sale</h2>
+<p>{{ preview.quantity }} &times; {{ preview.stock.name }} ({{ preview.stock.isin }}) at {{ preview.quote.price }} {{ preview.quote.currency }} = <strong>{{ preview.total }} {{ preview.quote.currency }}</strong></p>
+<p>Credit to settlement account: {{ preview.custody.refCheckAcc.label }} &mdash; {{ preview.custody.refCheckAcc.iban }} (current balance {{ preview.custody.refCheckAcc.balance }})</p>
+<p>Held before sale: {{ preview.available }} share{{ preview.available|pluralize }}.</p>
+<h3>Lots consumed (FIFO)</h3>
+<ul>
+{% for item in preview.allocation %}
+  <li>Purchased {{ item.lot.purchase_date }} &middot; take {{ item.take }} of {{ item.lot.remaining_quantity }} remaining &middot; {{ item.after }} remaining after sale &middot; purchase price {{ item.lot.purchase_price }} EUR</li>
+{% endfor %}
+</ul>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="request_id" value="{{ request_id }}">
+<input type="hidden" name="custody_account_id" value="{{ preview.custody.pk }}">
+<input type="hidden" name="isin" value="{{ preview.stock.isin }}">
+<input type="hidden" name="quantity" value="{{ preview.quantity }}">
+<input type="hidden" name="expected_price" value="{{ preview.quote.price }}">
+<button name="action" value="confirm">Confirm sale</button> <button name="action" value="cancel" formnovalidate>Cancel</button>
+</form>
+<p><a href="{% url 'sell-stocks' %}">Start over</a></p>
+{% else %}
+<h2>Custody accounts</h2>
+<ul>{% for account in custody_accounts %}<li>{{ account.label }} &middot; {{ account.iban }} &middot; settles through {{ account.refCheckAcc.label }} ({{ account.refCheckAcc.iban }})</li>{% empty %}<li>No custody accounts are available. Ask staff to open one.</li>{% endfor %}</ul>
+<h2>Your holdings</h2>
+<ul>
+{% for holding in holdings %}
+  <li>{{ holding.custody.label }} &middot; {{ holding.stock.name }} ({{ holding.stock.isin }}) &middot; available {{ holding.available }} share{{ holding.available|pluralize }} &middot; current price {{ holding.stock.price }} EUR
+  {% for lot in holding.lots %}<br>&nbsp;&nbsp;Lot: {{ lot.remaining_quantity }} of {{ lot.purchase_quantity }} remaining &middot; purchase price {{ lot.purchase_price }} EUR &middot; purchased {{ lot.purchase_date }}{% endfor %}
+  </li>
+{% empty %}
+  <li>No stock holdings are available. <a href="{% url 'buy-stocks' %}">Buy stocks</a> to start a position.</li>
+{% endfor %}
+</ul>
+{% if holdings %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="request_id" value="{{ request_id }}">
+<p><label>Custody account <select name="custody_account_id" required>{% for account in custody_accounts %}<option value="{{ account.pk }}">{{ account.label }} &mdash; {{ account.iban }}</option>{% endfor %}</select></label></p>
+<p><label>Stock <select name="isin" required>{% for holding in holdings %}<option value="{{ holding.stock.isin }}">{{ holding.stock.name }} ({{ holding.stock.isin }}) &mdash; {{ holding.custody.label }} &mdash; available {{ holding.available }}</option>{% endfor %}</select></label></p>
+<p><label>Quantity <input name="quantity" type="number" min="1" step="1" required></label></p>
+<button name="action" value="preview">Review sale</button>
+</form>
+{% endif %}
+{% endif %}
+</body></html>

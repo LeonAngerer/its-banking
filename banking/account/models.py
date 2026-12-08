@@ -88,6 +88,31 @@ class CustodyAccount(Account):
             remaining_quantity=quantity,
         )
 
+    def getHoldings(self):
+        """Return this account's still-held lots in FIFO order."""
+
+        return self.purchased_stocks.filter(
+            remaining_quantity__gt=0
+        ).select_related("stock").order_by("purchase_date", "id")
+
+    def getQuantity(self, isin: str) -> int:
+        """Return the removable quantity of one ISIN across all lots."""
+
+        isin = (isin or "").strip().upper()
+        if not isin:
+            return 0
+        return sum(
+            self.purchased_stocks.filter(
+                stock__isin=isin,
+                remaining_quantity__gt=0,
+            ).values_list("remaining_quantity", flat=True)
+        )
+
+    def canSell(self, isin: str, quantity: int) -> bool:
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+            return False
+        return self.getQuantity(isin) >= quantity
+
 class PurchasedStock(models.Model):
     id = models.BigAutoField(primary_key=True)
     custody_account = models.ForeignKey(

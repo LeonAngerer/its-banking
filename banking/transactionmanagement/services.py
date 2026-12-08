@@ -49,6 +49,12 @@ class TransactionManagementService:
         return cls.purchase_stock(**kwargs)
 
     @classmethod
+    def sellStock(cls, **kwargs):
+        """Diagram-aligned alias for ``sell_stock`` (additive, no duplicate logic)."""
+
+        return cls.sell_stock(**kwargs)
+
+    @classmethod
     def purchase_stock(cls, *, actor, customer: Customer, custody_account_id: int, isin: str,
                        quantity: int, confirm: bool, expected_price: Decimal | None = None,
                        request_id=None, gateway=None):
@@ -222,6 +228,192 @@ class TransactionManagementService:
                        request_id=request_id, account=checking,
                        details={**details, "reason": "integrity_constraint"})
             return False, "The stock purchase could not be completed."
+
+    @classmethod
+    def sell_stock(cls, *, actor, customer: Customer, custody_account_id: int, isin: str,
+                   quantity: int, confirm: bool, expected_price: Decimal | None = None,
+                   request_id=None, gateway=None):
+        request_id = request_id or uuid.uuid4()
+        checking = None
+        details = {
+            "isin": isin,
+            "quantity": quantity if isinstance(quantity, int) else str(quantity),
+        }
+        try:
+            if not confirm:
+                cls._audit(event="STOCK_SALE", outcome="CANCELLED", actor=actor,
+                           request_id=request_id, details=details)
+                return False, "Stock sale cancelled."
+            if customer.is_deleted:
+                raise ValidationError("Customer access is unavailable.")
+            if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+                raise ValidationError("Quantity must be a whole number greater than zero.")
+            isin = (isin or "").strip().upper()
+            if not isin:
+                raise ValidationError("Choose a stock to sell.")
+            if expected_price is not None and (
+                not isinstance(expected_price, Decimal)
+                or not expected_price.is_finite()
+                or expected_price <= 0
+            ):
+                raise ValidationError("The displayed price is invalid.")
+
+            with transaction.atomic():
+                custody = CustodyAccount.objects.select_for_update().select_related(
+                    "refCheckAcc"
+                ).get(
+                    pk=custody_account_id,
+                    customerNumber=customer.customer_number,
+                    isDeleted=False,
+                )
+                checking = CheckingAccount.objects.select_for_update().get(
+                    pk=custody.refCheckAcc_id,
+                    customerNumber=customer.customer_number,
+                    isDeleted=False,
+                )
+
+                previous_operation = PaymentOperation.objects.filter(requestId=request_id).first()
+                if previous_operation is not None:
+                    try:
+                        previous_trade = previous_operation.stockTrade
+                    except StockTrade.DoesNotExist:
+                        previous_trade = None
+                    if (
+                        previous_trade is not None
+                        and previous_trade.type == TradeType.SELL
+                        and previous_trade.custodyAccount_id == custody.pk
+                    ):
+                        return True, "This stock sale was already processed."
+                    raise ValidationError("The request identifier is already in use.")
+
+                stock = Stock.objects.select_for_update().get(isin=isin)
+                lots = list(
+                    PurchasedStock.objects.select_for_update().filter(
+                        custody_account=custody,
+                        stock=stock,
+                        remaining_quantity__gt=0,
+                    ).order_by("purchase_date", "id")
+                )
+                if sum(lot.remaining_quantity for lot in lots) < quantity:
+                    raise ValidationError(
+                        "You do not hold enough shares of this stock to sell."
+                    )
+
+                quote = StockMarketService.get_quote(stock.isin, gateway=gateway)
+                if not quote.price.is_finite() or quote.price <= 0:
+                    raise MarketDataError(f"No valid quote is available for {stock.isin}.")
+                if expected_price is not None and quote.price != expected_price:
+                    raise ValidationError(
+                        "The price changed. Review the new quote and confirm again."
+                    )
+                if stock.price != quote.price or stock.quoteTimestamp != quote.quoted_at:
+                    stock.updatePrice(quote.price, quote.quoted_at)
+                    stock.save(update_fields=["price", "quoteTimestamp"])
+                total = (quote.price * quantity).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+
+                now = timezone.now()
+                trade_date = StockMarketService.trade_date(now)
+                statement = StatementService.get_or_create_open_statement(
+                    checking, now, for_update=True
+                )
+
+                checking.credit(total)
+                checking.save(update_fields=["balance"])
+                stock.increaseQuantity(quantity)
+                stock.save(update_fields=["quantity"])
+
+                operation = PaymentOperation.objects.create(
+                    kind=PaymentKind.TRADE_SETTLEMENT,
+                    requestedAmount=total,
+                    targetIban=checking.iban,
+                    targetBic=customer.bank.bic,
+                    executedAt=now,
+                    requestId=request_id,
+                )
+                trade = StockTrade.objects.create(
+                    type=TradeType.SELL,
+                    quantity=quantity,
+                    executionPrice=quote.price,
+                    executedAt=now,
+                    custodyAccount=custody,
+                    stock=stock,
+                    paymentOperation=operation,
+                    customerNumber=customer.customer_number,
+                    isin=stock.isin,
+                    tradeDate=trade_date,
+                )
+                remaining = quantity
+                reduced_lot_ids = []
+                for lot in lots:
+                    if remaining <= 0:
+                        break
+                    take = min(remaining, lot.remaining_quantity)
+                    lot.reduceQuantity(take)
+                    lot.save(update_fields=["remaining_quantity"])
+                    reduced_lot_ids.append(lot.pk)
+                    remaining -= take
+                if remaining > 0:
+                    raise ValidationError("Not enough shares are available.")
+
+                posting = Transaction.objects.create(
+                    id=str(uuid.uuid4()),
+                    valueDate=now,
+                    description=f"Stock sale: {stock.name[:200]} ({stock.isin})"[:255],
+                    amount=total,
+                    paymentReference=str(operation.pk),
+                    remittancePurpose=f"{quantity} x {stock.name[:200]} @ {quote.price}"[:255],
+                    executionTimestamp=now,
+                    targetAcc=checking,
+                    statement=statement,
+                    paymentOperation=operation,
+                )
+                StatementService.record_credit(
+                    statement, amount=total, closing_balance=checking.balance
+                )
+                cls._audit(
+                    event="STOCK_SALE",
+                    outcome="SUCCESS",
+                    actor=actor,
+                    request_id=request_id,
+                    account=checking,
+                    details={
+                        "transaction_id": posting.pk,
+                        "trade_id": str(trade.pk),
+                        "custody_account_id": custody.pk,
+                        "isin": stock.isin,
+                        "quantity": quantity,
+                        "price": str(quote.price),
+                        "total": str(total),
+                        "lot_ids": reduced_lot_ids,
+                    },
+                )
+            return True, "Stock sale completed."
+        except (ValidationError, MarketDataError, Stock.DoesNotExist,
+                CustodyAccount.DoesNotExist, CheckingAccount.DoesNotExist) as exc:
+            cls._audit(event="STOCK_SALE", outcome="FAILED", actor=actor,
+                       request_id=request_id, account=checking,
+                       details={**details, "reason": str(exc)[:240]})
+            return False, str(exc)
+        except IntegrityError:
+            existing = PaymentOperation.objects.filter(requestId=request_id).first()
+            if existing is not None:
+                try:
+                    existing_trade = existing.stockTrade
+                except StockTrade.DoesNotExist:
+                    existing_trade = None
+                if (
+                    existing_trade is not None
+                    and existing_trade.type == TradeType.SELL
+                    and existing_trade.custodyAccount.customerNumber
+                    == customer.customer_number
+                ):
+                    return True, "This stock sale was already processed."
+            cls._audit(event="STOCK_SALE", outcome="FAILED", actor=actor,
+                       request_id=request_id, account=checking,
+                       details={**details, "reason": "integrity_constraint"})
+            return False, "The stock sale could not be completed."
 
     @classmethod
     def verify_card_pin(cls, *, card_id, customer: Customer, pin: str, actor):
