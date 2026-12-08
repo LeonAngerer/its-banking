@@ -16,7 +16,7 @@
   </section>
   <section class="surface account-section" aria-labelledby="custody-heading">
     <header class="section-heading"><div><h2 id="custody-heading">Custody accounts</h2><p>Your securities accounts</p></div><span class="section-count">{{ account_groups.custody_accounts|length }}</span></header>
-    <div class="account-list">{% for account in account_groups.custody_accounts %}<article class="account-row"><div class="account-identity"><span class="account-icon" aria-hidden="true">I</span><div><div class="account-label">{{ account.label }}</div><div class="account-number">Account ending {{ account.iban|slice:"-4:" }}</div></div></div><div class="account-kind">Custody account</div><div class="account-balance"><small>Account</small>Investments</div></article>{% empty %}<div class="section-empty">No active custody accounts are available.</div>{% endfor %}</div>
+    <div class="account-list">{% for account in account_groups.custody_accounts %}<article class="account-row"><div class="account-identity"><span class="account-icon" aria-hidden="true">I</span><div><div class="account-label">{{ account.label }}</div><div class="account-number">Account ending {{ account.iban|slice:"-4:" }}</div></div></div><div class="account-kind">Custody account</div><div class="account-balance"><small>Account</small><a class="button-link" href="{% url 'stock-holdings' %}">View holdings</a></div></article>{% empty %}<div class="section-empty">No active custody accounts are available.</div>{% endfor %}</div>
   </section>
 </div>
 {% endblock %}

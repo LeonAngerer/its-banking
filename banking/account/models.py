@@ -72,6 +72,47 @@ class CustodyAccount(Account):
     )
     '''
 
+    def addPurchase(self, *, stock, quantity: int, purchase_price: Decimal, purchase_date):
+        """Create a purchase lot (diagram-aligned helper, additive)."""
+
+        if not isinstance(quantity, int) or quantity <= 0:
+            raise ValidationError("Quantity must be a whole number greater than zero.")
+        if not purchase_price.is_finite() or purchase_price <= 0:
+            raise ValidationError("A stock price must be a positive number.")
+        return PurchasedStock.objects.create(
+            custody_account=self,
+            stock=stock,
+            purchase_date=purchase_date,
+            purchase_price=purchase_price,
+            purchase_quantity=quantity,
+            remaining_quantity=quantity,
+        )
+
+    def getHoldings(self):
+        """Return this account's still-held lots in FIFO order."""
+
+        return self.purchased_stocks.filter(
+            remaining_quantity__gt=0
+        ).select_related("stock").order_by("purchase_date", "id")
+
+    def getQuantity(self, isin: str) -> int:
+        """Return the removable quantity of one ISIN across all lots."""
+
+        isin = (isin or "").strip().upper()
+        if not isin:
+            return 0
+        return sum(
+            self.purchased_stocks.filter(
+                stock__isin=isin,
+                remaining_quantity__gt=0,
+            ).values_list("remaining_quantity", flat=True)
+        )
+
+    def canSell(self, isin: str, quantity: int) -> bool:
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+            return False
+        return self.getQuantity(isin) >= quantity
+
 class PurchasedStock(models.Model):
     id = models.BigAutoField(primary_key=True)
     custody_account = models.ForeignKey(
@@ -89,15 +130,23 @@ class PurchasedStock(models.Model):
     purchase_price = models.DecimalField(max_digits=15, decimal_places=4)
     purchase_quantity = models.PositiveIntegerField()
     remaining_quantity = models.PositiveIntegerField()
-    
+
     def getRemainingCost(self) -> Decimal:
-        ...
-        
+        return self.purchase_price * self.remaining_quantity
+
     def getMarketValue(self) -> Decimal:
-        ...
-        
-    def reduceQuantity(self, quantity : int) -> None:
-        ...
-    
-    def increaseQuantity(self, quantity : int) -> None:
-        ...
+        return self.stock.price * self.remaining_quantity
+
+    def reduceQuantity(self, quantity: int) -> None:
+        if not isinstance(quantity, int) or quantity <= 0:
+            raise ValidationError("Quantity must be a whole number greater than zero.")
+        if quantity > self.remaining_quantity:
+            raise ValidationError("Quantity exceeds the remaining holding.")
+        self.remaining_quantity -= quantity
+
+    def increaseQuantity(self, quantity: int) -> None:
+        if not isinstance(quantity, int) or quantity <= 0:
+            raise ValidationError("Quantity must be a whole number greater than zero.")
+        if self.remaining_quantity + quantity > self.purchase_quantity:
+            raise ValidationError("Quantity exceeds the original purchase quantity.")
+        self.remaining_quantity += quantity

@@ -1,0 +1,112 @@
+{% extends "account/base.html" %}
+{% block title %}Buy stocks{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'accounts' %}">Accounts</a><span>/</span>Investments<span>/</span>Buy stocks</p>
+<div class="page-heading">
+  <div><p class="eyebrow">Investments</p><h1>Buy stocks</h1><p class="subtitle">Review the live quote, confirm the details, and settle from your linked checking account.</p></div>
+  <div class="secure-badge"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 19 6v5c0 4.7-2.9 8-7 10-4.1-2-7-5.3-7-10V6l7-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>SECURE SESSION</div>
+</div>
+
+{% if preview %}
+<section class="surface" aria-labelledby="confirm-purchase-heading">
+  <header class="surface-header"><p class="eyebrow">Step 2 of 2</p><h2 id="confirm-purchase-heading">Confirm purchase</h2><p class="subtitle">Check the details below. The price shown is the quote used for this purchase.</p></header>
+  <div class="surface-body">
+    <dl class="detail-list">
+      <div><dt>Stock</dt><dd>{{ preview.stock.name }} ({{ preview.stock.isin }})</dd></div>
+      <div><dt>Quantity</dt><dd>{{ preview.quantity }}</dd></div>
+      <div><dt>Execution price</dt><dd>{{ preview.quote.price }} {{ preview.quote.currency }}</dd></div>
+      <div><dt>Total</dt><dd>{{ preview.total }} {{ preview.quote.currency }}</dd></div>
+      <div><dt>Custody account</dt><dd>{{ preview.custody.label }} &middot; {{ preview.custody.iban }}</dd></div>
+      <div><dt>Settlement account</dt><dd>{{ preview.custody.refCheckAcc.label }} &middot; {{ preview.custody.refCheckAcc.iban }}</dd></div>
+      <div><dt>Available funds</dt><dd>&euro;{{ preview.custody.refCheckAcc.getAvailableFunds }}</dd></div>
+    </dl>
+    <form method="post" class="inline-actions">
+      {% csrf_token %}
+      <input type="hidden" name="request_id" value="{{ request_id }}">
+      <input type="hidden" name="custody_account_id" value="{{ preview.custody.pk }}">
+      <input type="hidden" name="isin" value="{{ preview.stock.isin }}">
+      <input type="hidden" name="quantity" value="{{ preview.quantity }}">
+      <input type="hidden" name="expected_price" value="{{ preview.quote.price }}">
+      <button class="button button-secondary" name="action" value="cancel" formnovalidate type="submit">Cancel</button>
+      <button class="button button-primary" name="action" value="confirm" type="submit">Confirm purchase <span aria-hidden="true">&rarr;</span></button>
+    </form>
+    <p style="margin:14px 0 0"><a class="button-link" href="{% url 'buy-stocks' %}">&larr; Start over</a></p>
+  </div>
+</section>
+{% else %}
+<div class="account-sections">
+  <section class="surface" aria-labelledby="buy-form-heading">
+    <header class="card-heading"><div class="card-heading-top"><div><p class="eyebrow">Step 1 of 2</p><h2 id="buy-form-heading">Purchase details</h2></div><span class="terminal-label">STOCK TRADE &middot; SECURE</span></div></header>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="request_id" value="{{ request_id }}">
+      <div class="card-body">
+        <div class="form-column">
+          <div class="field">
+            <label class="field-label" for="custody-account">Custody account</label>
+            <select id="custody-account" name="custody_account_id" required>
+              {% for account in custody_accounts %}<option value="{{ account.pk }}">{{ account.label }} &middot; {{ account.iban }}</option>{% empty %}<option value="">No custody account available</option>{% endfor %}
+            </select>
+            <span class="field-hint">Purchases settle through the custody account's linked checking account.</span>
+          </div>
+          <div class="field">
+            <label class="field-label" for="stock-isin">Stock</label>
+            <select id="stock-isin" name="isin" required>
+              {% for stock in stocks %}<option value="{{ stock.isin }}">{{ stock.name }} ({{ stock.isin }}) &mdash; {{ stock.price }} EUR{% if stock.isin in purchased_isins %} &mdash; bought today{% endif %}</option>{% empty %}<option value="">No stocks available</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="quantity">Quantity</label>
+            <input id="quantity" name="quantity" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required>
+            <span class="field-hint">Enter the number of whole shares to buy.</span>
+          </div>
+          <div class="form-footer">
+            <div class="privacy-note"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M12 11v5m0-8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>You'll review the quote before the purchase is placed.</div>
+            <div class="actions"><a class="button button-secondary" href="{% url 'accounts' %}">Cancel</a><button class="button button-primary" name="action" value="preview" type="submit">Review purchase <span aria-hidden="true">&rarr;</span></button></div>
+          </div>
+        </div>
+        <aside class="side-panel" aria-label="Purchase information">
+          <p class="side-title">Before you buy</p>
+          <p class="assurance"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M12 11v5m0-8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Funds, stock availability, and the daily buy rule are checked before booking.</span></p>
+          <p class="assurance"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 19 6v5c0 4.7-2.9 8-7 10-4.1-2-7-5.3-7-10V6l7-3Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>The checking debit, holding, trade record, and posting are committed together.</span></p>
+          <div class="side-note">Only one successful buy per customer per ISIN per Europe/Vienna calendar day is allowed.</div>
+        </aside>
+      </div>
+    </form>
+  </section>
+
+  <section class="surface account-section" aria-labelledby="stocks-heading">
+    <header class="section-heading"><div><h2 id="stocks-heading">Available stocks</h2><p>Current prices shown for reference; the confirmation step uses the checked quote.</p></div><span class="section-count">{{ stocks|length }}</span></header>
+    <div class="surface-body">
+      {% if stocks %}
+      <ul class="stock-list">
+        {% for stock in stocks %}
+        <li>
+          <div><strong>{{ stock.name }}</strong> <span class="account-kind">{{ stock.isin }}</span>{% if stock.isin in purchased_isins %}<span class="pill">Bought today</span>{% endif %}</div>
+          <div class="stock-meta">{{ stock.price }} EUR &middot; {{ stock.quantity }} available</div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty-state">No stocks are available right now.</div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="surface account-section" aria-labelledby="custody-heading">
+    <header class="section-heading"><div><h2 id="custody-heading">Your custody accounts</h2><p>Where purchased shares are held.</p></div><span class="section-count">{{ custody_accounts|length }}</span></header>
+    <div class="surface-body">
+      {% if custody_accounts %}
+      <ul class="stock-list">
+        {% for account in custody_accounts %}
+        <li><strong>{{ account.label }}</strong> <span class="account-kind">{{ account.iban }}</span><div class="stock-meta">Settles through {{ account.refCheckAcc.label }} ({{ account.refCheckAcc.iban }})</div></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty-state">No custody accounts are available. Ask staff to open one.</div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

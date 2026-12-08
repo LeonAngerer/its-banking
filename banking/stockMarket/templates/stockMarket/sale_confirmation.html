@@ -1,0 +1,46 @@
+{% extends "account/base.html" %}
+{% block title %}Sale confirmation{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'accounts' %}">Accounts</a><span>/</span><a href="{% url 'sell-stocks' %}">Sell stocks</a><span>/</span>Confirmation</p>
+<div class="page-heading">
+  <div><p class="eyebrow">Investments</p><h1>Stock sale confirmation</h1><p class="subtitle">The stock sale was completed and the proceeds were credited to your checking account.</p></div>
+</div>
+
+<section class="surface" aria-labelledby="sale-details-heading">
+  <header class="surface-header"><h2 id="sale-details-heading">Sale details</h2></header>
+  <div class="surface-body">
+    <dl class="detail-list">
+      <div><dt>Stock</dt><dd>{{ trade.stock.name }} ({{ trade.stock.isin }})</dd></div>
+      <div><dt>Quantity</dt><dd>{{ trade.quantity }}</dd></div>
+      <div><dt>Execution price</dt><dd>{{ trade.executionPrice }} EUR</dd></div>
+      <div><dt>Total credited</dt><dd>{{ trade.getTotalValue }} EUR</dd></div>
+      <div><dt>Executed at</dt><dd>{{ trade.executedAt }}</dd></div>
+      <div><dt>Custody account</dt><dd>{{ trade.custodyAccount.label }} &middot; {{ trade.custodyAccount.iban }}</dd></div>
+      <div><dt>Settlement checking account</dt><dd>{{ trade.custodyAccount.refCheckAcc.label }} &middot; {{ trade.custodyAccount.refCheckAcc.iban }}</dd></div>
+      <div><dt>Payment operation</dt><dd>{{ trade.paymentOperation_id }}</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="surface" aria-labelledby="holdings-heading" style="margin-top:18px;">
+  <header class="section-heading"><div><h2 id="holdings-heading">Updated holdings for this custody account</h2><p>Current lots after this sale.</p></div></header>
+  <div class="surface-body">
+    {% if holdings %}
+    <ul class="stock-list">
+      {% for lot in holdings %}
+      <li>
+        <div><strong>{{ lot.stock.name }}</strong> <span class="account-kind">{{ lot.stock.isin }}</span></div>
+        <div class="stock-meta">Remaining {{ lot.remaining_quantity }} of {{ lot.purchase_quantity }} &middot; purchase price {{ lot.purchase_price }} EUR &middot; cost {{ lot.getRemainingCost }} EUR &middot; market value {{ lot.getMarketValue }} EUR</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty-state">No holdings remain in this custody account.</div>
+    {% endif %}
+    <div class="inline-actions">
+      <a class="button button-primary" href="{% url 'sell-stocks' %}">Sell more stocks</a>
+      <a class="button button-secondary" href="{% url 'stock-holdings' %}">View all holdings</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "account/base.html" %}
+{% block title %}Holdings{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'accounts' %}">Accounts</a><span>/</span>Investments<span>/</span>Holdings</p>
+<div class="page-heading">
+  <div><p class="eyebrow">Investments</p><h1>Stock holdings</h1><p class="subtitle">Your custody accounts and the stock lots held in them.</p></div>
+  <div class="overview-action"><a class="button button-primary" href="{% url 'buy-stocks' %}">Buy stocks <span aria-hidden="true">&rarr;</span></a></div>
+</div>
+
+<div class="account-sections">
+  <section class="surface account-section" aria-labelledby="custody-heading">
+    <header class="section-heading"><div><h2 id="custody-heading">Custody accounts</h2><p>Securities accounts and their settlement checking accounts.</p></div><span class="section-count">{{ custody_accounts|length }}</span></header>
+    <div class="surface-body">
+      {% if custody_accounts %}
+      <ul class="stock-list">
+        {% for account in custody_accounts %}
+        <li>
+          <strong>{{ account.label }}</strong> <span class="account-kind">{{ account.iban }}</span>
+          <div class="stock-meta">Settles through {{ account.refCheckAcc.label }} ({{ account.refCheckAcc.iban }})</div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty-state">No custody accounts are available.</div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="surface account-section" aria-labelledby="lots-heading">
+    <header class="section-heading"><div><h2 id="lots-heading">Purchased stock lots</h2><p>Open and historical lots with remaining quantity.</p></div><span class="section-count">{{ lots|length }}</span></header>
+    <div class="surface-body">
+      {% if lots %}
+      <ul class="stock-list">
+        {% for lot in lots %}
+        <li>
+          <div><strong>{{ lot.stock.name }}</strong> <span class="account-kind">{{ lot.stock.isin }}</span> {% if lot.remaining_quantity > 0 %}<span class="pill pill-good">Open</span>{% else %}<span class="pill">Closed</span>{% endif %}</div>
+          <div class="stock-meta">{{ lot.custody_account.label }} &middot; remaining {{ lot.remaining_quantity }} of {{ lot.purchase_quantity }} &middot; purchased {{ lot.purchase_date }}</div>
+          <div class="stock-meta">Purchase price {{ lot.purchase_price }} EUR &middot; cost {{ lot.getRemainingCost }} EUR &middot; market value {{ lot.getMarketValue }} EUR</div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty-state">No stock holdings are available. <a href="{% url 'buy-stocks' %}">Buy stocks</a> to start a position.</div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

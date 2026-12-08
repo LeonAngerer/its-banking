@@ -1,5 +1,5 @@
 import uuid
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import models
 from django.conf import settings
@@ -74,6 +74,25 @@ class StockTrade(models.Model):
         on_delete=models.PROTECT,
         related_name="stockTrade",
     )
+    # Denormalised snapshots so the daily BUY rule can be enforced by the database.
+    customerNumber = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    isin = models.CharField(max_length=12, blank=True)
+    tradeDate = models.DateField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["customerNumber", "isin", "tradeDate"],
+                condition=models.Q(
+                    type=TradeType.BUY,
+                    customerNumber__isnull=False,
+                    tradeDate__isnull=False,
+                ),
+                name="unique_daily_stock_buy_per_customer_isin",
+            )
+        ]
 
     def getTotalValue(self) -> Decimal:
-        ...
+        return (self.executionPrice * self.quantity).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )

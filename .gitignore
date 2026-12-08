@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+.idea/runConfigurations/Banking_Django.xml
+.idea/inspectionProfiles/profiles_settings.xml
+.idea/its-banking.iml
