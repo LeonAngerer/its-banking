@@ -16,7 +16,8 @@ The system simulates a private-customer bank. Customers sign in with their custo
 | Simulated ATM cash withdrawal | Implemented end-to-end |
 | Stock master data and market-data adapter | Implemented (DB-backed temporary adapter) |
 | Stock purchase (BUY) with custody lot and settlement | Implemented end-to-end |
-| Stock sale (SELL), holdings reporting | Not implemented |
+| Stock sale (SELL) | Not implemented |
+| Holdings confirmation / holdings page (read-only) | Implemented |
 | Transfers, deposits, standing-order execution | Not implemented |
 | Real market-data provider / real ATM hardware | Not implemented; both are replaceable boundaries |
 
@@ -68,8 +69,9 @@ This is the adapter pattern: the domain depends on the abstract gateway, and pro
    - the bank holds enough stock inventory;
    - the quote still matches the price shown to the customer;
    - the checking account can cover the settlement total, including its overdraft policy.
-5. The service atomically debits the linked checking account, decreases stock inventory, creates the `PaymentOperation` (`TRADE_SETTLEMENT`), the immutable BUY `StockTrade`, the `PurchasedStock` lot, one debit `Transaction` posting and the statement totals. It then writes a success audit event.
-6. On any failure the financial changes roll back and a failure audit event is written outside the rolled-back transaction. A repeated confirmation with the same server-generated request ID is idempotent.
+5. The service atomically debits the linked checking account, decreases stock inventory, creates the `PaymentOperation` (`TRADE_SETTLEMENT`), the immutable BUY `StockTrade`, the `PurchasedStock` lot, one debit `Transaction` posting and the statement totals through `StatementService`. It then writes a success audit event through `AuditService`.
+6. After success the customer is redirected to a purchase-confirmation page showing the executed trade and the updated holdings for that custody account. The **Holdings** page shows all remaining purchased lots across the customer's custody accounts.
+7. On any failure the financial changes roll back and a failure audit event is written outside the rolled-back transaction. A repeated confirmation with the same server-generated request ID is idempotent.
 
 The checking account is the only settlement account. Custody accounts never hold cash. Fees, taxes and fractional shares are not part of this slice.
 

@@ -4,11 +4,11 @@ import uuid
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import HttpResponseForbidden
-from django.shortcuts import redirect, render
+from django.http import Http404, HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from account.models import CustodyAccount
+from account.models import CustodyAccount, PurchasedStock
 from businessPartner.models import Customer
 from stockMarket.market_data import MarketDataError
 from stockMarket.models import Stock
@@ -130,10 +130,94 @@ def purchase_stock(request):
                 expected_price=expected_price,
                 request_id=request_id,
             )
-            (messages.success if success else messages.error)(request, message)
+            if success:
+                trade = (
+                    StockTrade.objects.select_related(
+                        "stock", "custodyAccount", "custodyAccount__refCheckAcc"
+                    )
+                    .filter(paymentOperation__requestId=request_id)
+                    .first()
+                )
+                if trade and trade.custodyAccount.customerNumber == customer.customer_number:
+                    return redirect("purchase-confirmation", trade_id=trade.pk)
+                messages.success(request, message)
+                return redirect("stock-holdings")
+            messages.error(request, message)
             return redirect("buy-stocks")
 
         raise ValidationError("Unknown purchase action.")
     except (MarketDataError, ValidationError, InvalidOperation, ValueError, TypeError) as exc:
         messages.error(request, str(exc))
         return redirect("buy-stocks")
+
+
+@login_required
+def purchase_confirmation(request, trade_id):
+    customer = _customer_for_user(request.user)
+    if customer is None:
+        return HttpResponseForbidden("Customer access is unavailable.")
+
+    trade = get_object_or_404(
+        StockTrade.objects.select_related(
+            "stock",
+            "custodyAccount",
+            "custodyAccount__refCheckAcc",
+            "paymentOperation",
+        ),
+        pk=trade_id,
+        type=TradeType.BUY,
+    )
+    if trade.custodyAccount.customerNumber != customer.customer_number:
+        raise Http404()
+
+    holdings = (
+        PurchasedStock.objects.filter(
+            custody_account=trade.custodyAccount,
+            remaining_quantity__gt=0,
+        )
+        .select_related("stock")
+        .order_by("-purchase_date")
+    )
+    return render(
+        request,
+        "stockMarket/confirmation.html",
+        {
+            "customer": customer,
+            "trade": trade,
+            "holdings": holdings,
+        },
+    )
+
+
+@login_required
+def holdings(request):
+    customer = _customer_for_user(request.user)
+    if customer is None:
+        return HttpResponseForbidden("Customer access is unavailable.")
+
+    custody_accounts = (
+        CustodyAccount.objects.filter(
+            customerNumber=customer.customer_number,
+            isDeleted=False,
+        )
+        .select_related("refCheckAcc")
+        .order_by("label", "accountNumber")
+    )
+    lots = (
+        PurchasedStock.objects.filter(
+            custody_account__customerNumber=customer.customer_number,
+            custody_account__isDeleted=False,
+            remaining_quantity__gt=0,
+        )
+        .select_related("stock", "custody_account", "custody_account__refCheckAcc")
+        .order_by("custody_account__label", "stock__name", "-purchase_date")
+    )
+    return render(
+        request,
+        "stockMarket/holdings.html",
+        {
+            "customer": customer,
+            "custody_accounts": custody_accounts,
+            "lots": lots,
+        },
+    )

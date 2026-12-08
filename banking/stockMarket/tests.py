@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -6,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from account.models import CheckingAccount, CustodyAccount
+from account.models import CheckingAccount, CustodyAccount, PurchasedStock
 from businessPartner.models import Bank, Customer
 from statementsTransactionHistory.models import Statement
 from stockMarket.market_data import (
@@ -17,6 +18,8 @@ from stockMarket.market_data import (
     get_market_data_gateway,
 )
 from stockMarket.models import Stock
+from stockMarket.services import StockMarketService
+from transactionmanagement.models import StockTrade, TradeType
 
 
 class StaticGateway(MarketDataGateway):
@@ -142,8 +145,15 @@ class StockPurchaseHttpTests(TestCase):
             },
             follow=True,
         )
-        self.assertRedirects(response, reverse("buy-stocks"))
-        self.assertContains(response, "Stock purchase completed.")
+
+        trade = StockTrade.objects.get(type=TradeType.BUY)
+        self.assertRedirects(
+            response, reverse("purchase-confirmation", args=[trade.pk])
+        )
+        self.assertContains(response, "Purchase confirmation")
+        self.assertContains(response, "Example AG")
+        self.assertContains(response, "30.00")
+        self.assertContains(response, "Updated holdings")
 
         self.checking.refresh_from_db()
         self.stock.refresh_from_db()
@@ -176,3 +186,65 @@ class StockPurchaseHttpTests(TestCase):
         response = self.client.get(reverse("buy-stocks"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "No custody accounts are available.")
+
+    def test_holdings_page_shows_customer_lots(self):
+        PurchasedStock.objects.create(
+            custody_account=self.custody,
+            stock=self.stock,
+            purchase_date=timezone.now(),
+            purchase_price=Decimal("10.0000"),
+            purchase_quantity=3,
+            remaining_quantity=3,
+        )
+
+        response = self.client.get(reverse("stock-holdings"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Example AG")
+        self.assertContains(response, "remaining 3 of 3")
+        self.assertContains(response, "Securities")
+
+    def test_confirmation_page_is_only_visible_to_owner(self):
+        trade_user = get_user_model().objects.create_user(
+            username="30002", password=self.password
+        )
+        other_customer = Customer.objects.create(
+            first_name="Other", last_name="Customer", plz="1010", city="Vienna",
+            street="Road", bank=self.bank, salary=Decimal("3000.00"),
+            customer_number=30002, user=trade_user,
+        )
+        other_checking = CheckingAccount.objects.create(
+            iban="AT000000000000000031", accountNumber="31", label="Other",
+            creationDate=timezone.localdate(), customerNumber=30002,
+            balance=Decimal("100.00"), overdraftLimit=Decimal("0.00"),
+        )
+        other_custody = CustodyAccount.objects.create(
+            iban="AT000000000000000041", accountNumber="41", label="Other custody",
+            creationDate=timezone.localdate(), customerNumber=30002,
+            refCheckAcc=other_checking,
+        )
+        # Create a trade owned by the other customer via service.
+        from transactionmanagement.services import TransactionManagementService
+        from stockMarket.market_data import DatabaseMarketDataAdapter
+
+        ok, _ = TransactionManagementService.purchase_stock(
+            actor=trade_user,
+            customer=other_customer,
+            custody_account_id=other_custody.pk,
+            isin=self.stock.isin,
+            quantity=1,
+            confirm=True,
+            expected_price=Decimal("10.0000"),
+            request_id=uuid.uuid4(),
+            gateway=DatabaseMarketDataAdapter(),
+        )
+        self.assertTrue(ok)
+        trade = StockTrade.objects.get()
+
+        response = self.client.get(reverse("purchase-confirmation", args=[trade.pk]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_holdings_page_empty_state(self):
+        response = self.client.get(reverse("stock-holdings"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No stock holdings are available.")
