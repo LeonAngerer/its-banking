@@ -40,7 +40,7 @@
           <input type="hidden" name="customer_id" value="{{ selected_customer.pk }}">
           <input type="hidden" name="action" value="handover">
           <div class="field"><label class="field-label" for="account-id">Debit account</label><select id="account-id" name="account_id" required>
-            {% for account in accounts %}<option value="{{ account.pk }}">{{ account.label }} - ending {{ account.iban|slice:"-4:" }}</option>{% empty %}<option value="" disabled>No active checking accounts</option>{% endfor %}
+            {% for account in accounts %}<option value="{{ account.pk }}">{{ account.label }} - {{ account.iban }}</option>{% empty %}<option value="" disabled>No active checking accounts</option>{% endfor %}
           </select><span class="field-hint">Only the customer's active checking accounts are available.</span></div>
           <div class="field office-amount-field"><label class="field-label" for="amount">Withdrawal amount</label><div class="amount-wrap"><span class="currency" aria-hidden="true">&euro;</span><input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required></div></div>
           <div class="field"><label class="office-check-label"><input type="checkbox" name="cash_handed_over" value="yes" required><span>I confirm the simulated cash handover succeeded.</span></label></div>

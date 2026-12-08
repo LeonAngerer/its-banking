@@ -143,7 +143,7 @@ class OfficeWithdrawalIntegrationTests(CustomerAndATMIntegrationTests):
         self.client.force_login(self.staff)
         response = self.client.get(reverse("withdrawal-options"))
         self.assertContains(response, reverse("office-withdrawal"))
-        self.assertContains(response, reverse("atm"))
+        self.assertNotContains(response, reverse("atm"))
 
     def test_successful_office_withdrawal_records_employee_actor_and_office_channel(self):
         self.client.force_login(self.staff)

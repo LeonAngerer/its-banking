@@ -89,15 +89,23 @@ class PurchasedStock(models.Model):
     purchase_price = models.DecimalField(max_digits=15, decimal_places=4)
     purchase_quantity = models.PositiveIntegerField()
     remaining_quantity = models.PositiveIntegerField()
-    
+
     def getRemainingCost(self) -> Decimal:
-        ...
-        
+        return self.purchase_price * self.remaining_quantity
+
     def getMarketValue(self) -> Decimal:
-        ...
-        
-    def reduceQuantity(self, quantity : int) -> None:
-        ...
-    
-    def increaseQuantity(self, quantity : int) -> None:
-        ...
+        return self.stock.price * self.remaining_quantity
+
+    def reduceQuantity(self, quantity: int) -> None:
+        if not isinstance(quantity, int) or quantity <= 0:
+            raise ValidationError("Quantity must be a whole number greater than zero.")
+        if quantity > self.remaining_quantity:
+            raise ValidationError("Quantity exceeds the remaining holding.")
+        self.remaining_quantity -= quantity
+
+    def increaseQuantity(self, quantity: int) -> None:
+        if not isinstance(quantity, int) or quantity <= 0:
+            raise ValidationError("Quantity must be a whole number greater than zero.")
+        if self.remaining_quantity + quantity > self.purchase_quantity:
+            raise ValidationError("Quantity exceeds the original purchase quantity.")
+        self.remaining_quantity += quantity

@@ -1,3 +1,139 @@
-from django.shortcuts import render
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import uuid
 
-# Create your views here.
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.http import HttpResponseForbidden
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_http_methods
+
+from account.models import CustodyAccount
+from businessPartner.models import Customer
+from stockMarket.market_data import MarketDataError
+from stockMarket.models import Stock
+from stockMarket.services import StockMarketService
+from transactionmanagement.models import StockTrade, TradeType
+from transactionmanagement.services import TransactionManagementService
+
+
+def _customer_for_user(user):
+    try:
+        customer = user.customer_profile
+    except Customer.DoesNotExist:
+        return None
+    return customer if not customer.is_deleted else None
+
+
+def _base_context(customer):
+    today = StockMarketService.trade_date()
+    purchased_isins = set(
+        StockTrade.objects.filter(
+            type=TradeType.BUY,
+            customerNumber=customer.customer_number,
+            tradeDate=today,
+        ).values_list("isin", flat=True)
+    )
+    return {
+        "customer": customer,
+        "custody_accounts": CustodyAccount.objects.filter(
+            customerNumber=customer.customer_number,
+            isDeleted=False,
+            refCheckAcc__isDeleted=False,
+        ).select_related("refCheckAcc"),
+        "stocks": StockMarketService.tradable_stocks(),
+        "purchased_isins": purchased_isins,
+        "today": today,
+        "request_id": uuid.uuid4(),
+        "preview": None,
+    }
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def purchase_stock(request):
+    customer = _customer_for_user(request.user)
+    if customer is None:
+        return HttpResponseForbidden("Customer access is unavailable.")
+
+    context = _base_context(customer)
+    if request.method == "GET":
+        return render(request, "stockMarket/purchase.html", context)
+
+    try:
+        request_id = uuid.UUID(request.POST.get("request_id", ""))
+    except (AttributeError, TypeError, ValueError):
+        messages.error(request, "This form expired. Please try again.")
+        return redirect("buy-stocks")
+
+    action = request.POST.get("action")
+    if action == "cancel":
+        TransactionManagementService.purchase_stock(
+            actor=request.user,
+            customer=customer,
+            custody_account_id=0,
+            isin=request.POST.get("isin", ""),
+            quantity=0,
+            confirm=False,
+            request_id=request_id,
+        )
+        messages.info(request, "Stock purchase cancelled.")
+        return redirect("buy-stocks")
+
+    try:
+        custody_account_id = int(request.POST.get("custody_account_id", ""))
+        quantity = int(request.POST.get("quantity", ""))
+        isin = (request.POST.get("isin") or "").strip().upper()
+        custody = context["custody_accounts"].filter(pk=custody_account_id).first()
+        if custody is None:
+            raise ValidationError("Choose one of your custody accounts.")
+        stock = Stock.objects.filter(isin=isin).first()
+        if stock is None:
+            raise ValidationError("Choose a stock to purchase.")
+        if quantity <= 0:
+            raise ValidationError("Quantity must be a whole number greater than zero.")
+
+        if action == "preview":
+            quote = StockMarketService.get_quote(isin)
+            total = (quote.price * quantity).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            if isin in context["purchased_isins"]:
+                raise ValidationError("This stock has already been purchased today.")
+            if not stock.hasQuantity(quantity):
+                raise ValidationError("The requested stock quantity is not available.")
+            if not custody.refCheckAcc.canDebit(total):
+                raise ValidationError("Insufficient available funds.")
+            context.update(
+                {
+                    "preview": {
+                        "custody": custody,
+                        "stock": stock,
+                        "quote": quote,
+                        "quantity": quantity,
+                        "total": total,
+                    },
+                    "request_id": request_id,
+                }
+            )
+            return render(request, "stockMarket/purchase.html", context)
+
+        if action == "confirm":
+            expected_price = Decimal(request.POST.get("expected_price", ""))
+            success, message = TransactionManagementService.purchase_stock(
+                actor=request.user,
+                customer=customer,
+                custody_account_id=custody_account_id,
+                isin=isin,
+                quantity=quantity,
+                confirm=True,
+                expected_price=expected_price,
+                request_id=request_id,
+            )
+            (messages.success if success else messages.error)(request, message)
+            return redirect("buy-stocks")
+
+        raise ValidationError("Unknown purchase action.")
+    except (MarketDataError, ValidationError, InvalidOperation, ValueError, TypeError) as exc:
+        messages.error(request, str(exc))
+        return redirect("buy-stocks")

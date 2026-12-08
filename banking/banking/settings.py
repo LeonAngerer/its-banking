@@ -157,3 +157,10 @@ STATIC_URL = "/static/"
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Stock-market pricing adapter. The default reads Stock rows maintained in Admin;
+# point this at a real provider adapter when one is available.
+MARKET_DATA_ADAPTER = os.getenv(
+    "MARKET_DATA_ADAPTER",
+    "stockMarket.market_data.DatabaseMarketDataAdapter",
+)

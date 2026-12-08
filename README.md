@@ -1,11 +1,12 @@
 # its-banking
 
-A simulated Django retail banking project. The current implementation includes customer session authentication, customer account/profile pages, staff administration, simulated bank cards and PINs, and audited ATM and Office cash-withdrawal paths. Django runs in the local Python environment; PostgreSQL runs in Docker Compose.
+A simulated Django retail banking project. The current implementation includes customer session authentication, customer account/profile pages, staff administration, simulated bank cards and PINs, audited ATM and Office cash withdrawals, stock purchases (BUY) with an adapter-based market-data boundary, and standing-order creation. Django runs in the local Python environment; PostgreSQL runs in Docker Compose.
 
 ## Project documentation
 
+- [Project overview](PROJECT_OVERVIEW.md) summarizes the architecture, implemented flows and current limitations.
 - [Project decisions](PROJECT_DECISIONS.md) records the agreed scope and security choices.
-- [Proposed model changes](PROPOSED_MODEL_CHANGES.md) explains the model changes implemented for this slice.
+- [Proposed model changes](PROPOSED_MODEL_CHANGES.md) explains the model changes implemented so far.
 - [AGENTS.md](AGENTS.md) contains the project design guide, component ownership, and domain rules.
 
 ## How the implemented slice works
@@ -34,7 +35,17 @@ The customer-facing **Standing orders** page is available at `/standing-orders/`
 
 Creation stores a `StandingOrder` instruction and an audit event. It does **not** debit or credit either account, reserve funds, create a `PaymentOperation`, or create a `Transaction`. No scheduler or standing-order execution is included in this use case.
 
-Other financial use cases, such as transfers, deposits and trading, are not implemented in this slice.
+### Stock purchase
+
+1. Staff create `Stock` rows in Admin with a name, ISIN, positive price and inventory quantity. Prices can be edited there while the temporary database-backed adapter is in use. `MARKET_DATA_ADAPTER` selects the adapter; the default is `stockMarket.market_data.DatabaseMarketDataAdapter`.
+2. A custody account belongs to a customer and references that customer's checking account. Custody accounts hold no cash; the linked checking account settles purchases.
+3. The customer opens **Buy stocks**, chooses a custody account, an ISIN and a whole-share quantity, then reviews the quote and total. No money moves during review.
+4. On confirmation, `TransactionManagementService.purchase_stock` rechecks ownership, account state, the price shown, available funds, stock inventory and the per-customer daily rule under row locks. It then atomically debits the checking account, decreases stock inventory, records the `StockTrade` (BUY), creates a `PurchasedStock` lot, writes one debit `Transaction` posting and updates the statement.
+5. A customer may complete at most one successful BUY of a given ISIN per Europe/Vienna calendar day. This is enforced in the service and by the database constraint `unique_daily_stock_buy_per_customer_isin`.
+6. If the checking account has no open statement covering the purchase, one is created from the purchase time to one calendar month later, starting from the current balance. A failed purchase rolls back all financial changes and writes a failure audit event; a repeated submission with the same request ID is idempotent.
+7. Fees, taxes, fractional shares, stock sales and holdings reporting are outside this slice. Stock inventory is not replenished automatically.
+
+Other financial use cases, such as transfers, deposits, stock sales and standing orders, are not implemented in this slice.
 
 ## Run the application with PostgreSQL in Docker
 
@@ -89,6 +100,12 @@ Open `http://127.0.0.1:8000/` for the sign-in page or `http://127.0.0.1:8000/adm
 4. Visit **Withdrawals** and choose **ATM withdrawal**, then choose the card/account, enter the PIN and a positive amount up to cents, and confirm.
 5. To enable Office withdrawal, ensure the staff login has Django's `is_staff` status. In Admin, add an `Employee` record, select that staff user in its **User** field, and set its **Bank**. Sign in with that staff user, choose **Office withdrawal**, look up a customer at the employee's bank, attest the in-person ID check, select a checking account and amount, then confirm the simulated handover. No separate Django permission is needed.
 
+### Staff setup for a stock-purchase demonstration
+
+1. In Admin, create a `Stock` with a name, ISIN, positive price and inventory quantity. Optionally set the quote timestamp.
+2. Open a custody account for the customer that references one of that customer's checking accounts.
+3. Sign in as the customer and visit **Buy stocks**. Choose the custody account and stock, enter a whole-share quantity, review the quote, then confirm. The checking balance, stock inventory, custody lot, trade, posting, statement and audit event update together.
+
 ### Database and development commands
 
 For a database client such as DBeaver, connect to PostgreSQL using host `127.0.0.1`, port `5432`, and the database name, user and password from `.env`.
@@ -101,6 +118,6 @@ python manage.py test
 python manage.py makemigrations --check
 ```
 
-The tests include model/service checks for PIN hashing, PIN lockout, calendar-month statement creation and rollover, funds, idempotency, and atomic withdrawal behavior, plus HTTP integration checks for customer/staff login, customer isolation, profile updates, and the ATM/Office withdrawal flows.
+The tests include model/service checks for PIN hashing, PIN lockout, calendar-month statement creation and rollover, funds, idempotency, atomic withdrawal behavior, stock inventory rules, market-data adaptation, price-change confirmation, the per-customer daily BUY limit and atomic stock settlement, plus HTTP integration checks for customer/staff login, customer isolation, profile updates, ATM/Office withdrawal flows and the stock purchase preview/confirm flow.
 
 SQLite remains available for a quick local check by changing `DB_ENGINE=postgresql` to `DB_ENGINE=sqlite` in `.env`. SQLite does not provide the row-level locking needed to verify concurrent financial operations; use the Docker PostgreSQL database for that verification.

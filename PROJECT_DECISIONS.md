@@ -1,12 +1,12 @@
 # Project decisions
 
-**Status:** Agreed decisions recorded on 1 December 2026. Implementation progress is summarized in the README and tracked in the commits on `atmWithdrawalUC`.
+**Status:** Agreed decisions recorded on 1 December 2026 and extended with the stock-purchase decisions on 3 December 2026. Implementation progress is summarized in the README and tracked in the commits on `atmWithdrawalUC` and `stockpurchase`.
 
 ## Scope and user interface
 
-- Implement simulated ATM and Office cash withdrawals as financial use cases.
-- Use server-rendered Django templates for customer login, profile, withdrawal choice, ATM and Office screens. Use Django Admin for staff customer and account management.
-- Do not model real ATM hardware or physical cash handling. Office withdrawals use a staff-facing page and confirm simulated cash handover; other financial use cases remain outside this implementation slice.
+- Implement the simulated ATM cash withdrawal as the first financial use case.
+- Use server-rendered Django templates for customer login, profile and ATM screens. Use Django Admin for staff customer and account management.
+- Do not model real ATM hardware. Office withdrawals and other financial use cases remain outside this first implementation slice.
 - Customers may view their own accounts and update their own permitted profile fields. Staff manage customer and account records. Balances change only through financial services; transaction, payment-operation and statement history is immutable.
 
 ## Authentication and access
@@ -26,17 +26,6 @@
 - Keep transaction amounts positive. Determine debit/credit direction by matching the statement's account with the transaction's `sourceAcc` or `targetAcc`; reject a posting if the relationship is missing or ambiguous.
 - Use a server-generated idempotency key so repeated withdrawal submissions cannot debit the account twice.
 
-## Office withdrawal behavior
-
-- Require a signed-in Django staff user with a linked `Employee` profile. The employee's bank is the office context; no additional Django permission is required.
-- Staff look up an active customer at that bank and attest to checking the customer's ID in person. Record only the attestation, never document details.
-- Limit account selection to that customer's active checking accounts. Require confirmation that the simulated cash handover succeeded before booking; cancellation or failed handover leaves financial records unchanged and creates an audit outcome.
-- ATM PIN validation and Office ID attestation are entry-path checks. Both paths use the shared withdrawal booking service. Store `ATM` or `OFFICE` on the `PaymentOperation`, and leave `terminalId` empty for Office postings.
-
-## Statements
-
-- Create statements automatically on a calendar-month basis in Django's configured timezone (currently UTC). Create the current month's statement when a cash account opens; create it lazily on the first cash transaction for older accounts. At the first transaction in a new month, close the previous statement and link the new statement to it. Do not require staff to create statements manually.
-
 ## Data integrity and audit
 
 - Use PostgreSQL through Docker Compose for the financial workflow because it needs row-level locking. Keep Django running in the local Python environment.
@@ -47,6 +36,7 @@
 ## Evidence and limits
 
 - User-confirmed decisions are recorded above. The ATM channel, checking-account restriction, simulated hardware boundary, atomic rollback, and audit requirements are also consistent with the project guide and activity diagrams.
+- The stock-purchase scope, DB-backed temporary market-data adapter, per-customer per-ISIN Europe/Vienna daily limit, inventory behaviour and automatic statement creation were confirmed by the user on 3 December 2026. A real market-data provider has not been selected.
 - The BIC lookup through `Customer.bank` is an implementation inference from the current models: accounts have `customerNumber`, and customers have a bank relation. Revisit it if the account-to-bank design changes.
 - The v2.0 assignment PDF is present in `Project_Documents`, but its text could not be extracted in this environment. No claim here labels an unverified PDF statement as an assignment requirement.
 - Field names, database constraints, Axes package version, and detailed service signatures are implementation choices to be checked against the current code when those features are built.
