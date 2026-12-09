@@ -44,9 +44,13 @@ Creation stores a `StandingOrder` instruction and an audit event. It does **not*
 5. A customer may complete at most one successful BUY of a given ISIN per Europe/Vienna calendar day. This is enforced in the service and by the database constraint `unique_daily_stock_buy_per_customer_isin`.
 6. If the checking account has no open statement covering the purchase, one is created from the purchase time to one calendar month later, starting from the current balance. A failed purchase rolls back all financial changes and writes a failure audit event through `AuditService`; a repeated submission with the same request ID is idempotent.
 7. After a successful purchase the customer sees a confirmation page with the executed trade and the updated holdings for that custody account. **Holdings** shows the customer's custody accounts and remaining purchased lots.
-8. Fees, taxes, fractional shares and stock sales are outside this slice. Stock inventory is not replenished automatically.
+8. Fees, taxes and fractional shares are outside this slice. Stock inventory is not replenished automatically.
 
-Other financial use cases, such as transfers, deposits, stock sales and standing orders, are not implemented in this slice.
+## Regular account transfers
+
+Customers can open **Transfer** from the navigation, choose a source and destination from existing checking and savings accounts, enter an amount and optional payment reference, review the details, then confirm. The transfer service rechecks ownership, account eligibility and funds under account locks. It writes one debit and one credit posting to the two accounts' statements and records a single payment operation atomically. Same-bank transfers are supported. Savings accounts can transfer only to or from their linked checking account; custody accounts and interbank transfers are not supported. Repeated confirmation requests with the same request ID are idempotent.
+
+Deposits and standing-order execution are not implemented in this slice.
 
 ## Run the application with PostgreSQL in Docker
 

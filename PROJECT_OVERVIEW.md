@@ -1,6 +1,6 @@
 # Project overview
 
-**Status:** Working snapshot, 3 December 2026. The repository contains a Django retail-banking application plus the original design artifacts. The implemented financial use cases are the simulated ATM cash withdrawal and the stock **BUY** purchase. Transfers, deposits, stock sales, standing-order execution and full custody reporting are not implemented yet.
+**Status:** Working snapshot, 9 December 2026. The repository contains a Django retail-banking application plus the original design artifacts. Implemented financial use cases include simulated ATM and office cash withdrawals, same-bank account transfers, and stock BUY/SELL operations. Interbank transfers, deposits, standing-order execution and full custody reporting are not implemented yet.
 
 This overview summarizes the code and the agreed decisions. It does not replace the assignment, the team report, [PROJECT_DECISIONS.md](PROJECT_DECISIONS.md) or [AGENTS.md](AGENTS.md). Evidence labels follow the project guide: **assignment requirement**, **team report**, **user-reported instructor clarification**, **diagram/design proposal**, and **recommendation/assumption**.
 
@@ -14,11 +14,12 @@ The system simulates a private-customer bank. Customers sign in with their custo
 | Staff customer/account/card/statement administration | Implemented via Django Admin |
 | Simulated bank card and four-digit PIN with lockout | Implemented |
 | Simulated ATM cash withdrawal | Implemented end-to-end |
+| Same-bank transfer between eligible checking and linked savings accounts | Implemented end-to-end |
 | Stock master data and market-data adapter | Implemented (DB-backed temporary adapter) |
 | Stock purchase (BUY) with custody lot and settlement | Implemented end-to-end |
-| Stock sale (SELL) | Not implemented |
+| Stock sale (SELL) | Implemented end-to-end |
 | Holdings confirmation / holdings page (read-only) | Implemented |
-| Transfers, deposits, standing-order execution | Not implemented |
+| Interbank transfers, deposits, standing-order execution | Not implemented |
 | Real market-data provider / real ATM hardware | Not implemented; both are replaceable boundaries |
 
 ## Architecture
@@ -29,7 +30,7 @@ The accepted architecture is **Transactionmanagement-centred**. Customer-facing 
 |---|---|---|---|
 | Customers | `CustomerService` (partial) | `businessPartner` | Bank, branch, person, employee, customer, cards and identity records. |
 | Account | `AccountService` (partial) | `account` | Checking, savings and custody accounts; purchased-stock lots; balances and account invariants. |
-| Transactionmanagement | `TransactionManagementService` | `transactionmanagement` | Orchestrates complete financial operations and commits them atomically; owns payment operations, stock trades and audit events. |
+| Transactionmanagement | `TransactionManagementService` | `transactionmanagement` | Orchestrates same-bank transfers, cash operations and stock trades atomically; owns payment operations, stock trades and audit events. |
 | Statements & Transaction History | `StatementService` (partial) | `statementsTransactionHistory` | Per-account postings and statements. |
 | Stock Market | `StockMarketService` | `stockMarket` | Stock master data, quotes through `MarketDataGateway`, and the daily-purchase calendar rule. |
 | Standing Orders / Scheduler | `StandingOrderService` (not implemented) | `standingOrder` | Persisted instructions and due-order execution. |

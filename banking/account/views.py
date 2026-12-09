@@ -14,6 +14,7 @@ from account.models import CheckingAccount
 from businessPartner.models import BankCard, Customer, Employee
 from transactionmanagement.models import AuditEvent, WithdrawalChannel
 from transactionmanagement.services import TransactionManagementService
+from account.forms import TransferForm
 
 
 def _customer_for_user(user):
@@ -52,6 +53,46 @@ def accounts(request):
         return HttpResponseForbidden("Customer access is unavailable.")
     account_groups = customer.getAllAccounts()
     return render(request, "account/accounts.html", {"customer": customer, "account_groups": account_groups})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def transfer(request):
+    customer = _customer_for_user(request.user)
+    if customer is None:
+        return HttpResponseForbidden("Customer access is unavailable.")
+    request_id = str(uuid.uuid4())
+    review = False
+    form = TransferForm(request.POST if request.method == "POST" else None, customer=customer)
+    if request.method == "POST":
+        try:
+            request_id = str(uuid.UUID(request.POST.get("request_id", "")))
+        except (ValueError, TypeError, AttributeError):
+            form.add_error(None, "This transfer request has expired. Please start again.")
+        action = request.POST.get("action")
+        if not form.errors and action in {"review", "confirm"} and form.is_valid():
+            if action == "review":
+                review = True
+            else:
+                source, target = form.cleaned_data["source"], form.cleaned_data["target"]
+                success, detail = TransactionManagementService.transfer(
+                    actor=request.user, customer=customer,
+                    source_type="checking" if isinstance(source, CheckingAccount) else "savings",
+                    source_id=source.pk,
+                    target_type="checking" if isinstance(target, CheckingAccount) else "savings",
+                    target_id=target.pk, amount=form.cleaned_data["amount"],
+                    reference=form.cleaned_data["reference"], request_id=uuid.UUID(request_id),
+                )
+                if success:
+                    messages.success(request, detail)
+                    return redirect("transfer")
+                form.add_error(None, detail)
+        elif action not in {"review", "confirm"} and not form.errors:
+            form.add_error(None, "Choose an action to continue.")
+    return render(request, "account/transfer.html", {
+        "customer": customer, "form": form, "request_id": request_id,
+        "review": review,
+    })
 
 
 @login_required

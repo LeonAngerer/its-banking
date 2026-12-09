@@ -1,0 +1,49 @@
+{% extends "account/base.html" %}
+{% block title %}Transfer{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div><p class="eyebrow">Payments</p><h1>Transfer between accounts</h1>
+    <p class="subtitle">Move money between eligible accounts at Bankraeuber.</p></div>
+</section>
+<section class="surface narrow-content">
+  <div class="surface-header"><h2>{% if review %}Review transfer{% else %}New transfer{% endif %}</h2></div>
+  <div class="surface-body">
+    <p class="security-callout"><strong>Internal transfers</strong>Transfers are available between your accounts and other active customers’ eligible accounts at the same bank. Custody accounts cannot send or receive cash.</p>
+    {% if form.non_field_errors %}<div class="field-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    {% if review %}
+      <dl class="standing-order-summary">
+        <div><dt>From</dt><dd>{{ form.cleaned_data.source.label }} · {{ form.cleaned_data.source.iban }}</dd></div>
+        <div><dt>To</dt><dd>{{ form.cleaned_data.target.label }} · {{ form.cleaned_data.target.iban }}</dd></div>
+        <div><dt>Amount</dt><dd>€{{ form.cleaned_data.amount }}</dd></div>
+        <div><dt>Reference</dt><dd>{{ form.cleaned_data.reference|default:"—" }}</dd></div>
+      </dl>
+      <form method="post" class="standing-order-form">
+        {% csrf_token %}
+        <input type="hidden" name="request_id" value="{{ request_id }}">
+        <input type="hidden" name="source_account" value="{{ form.cleaned_data.source_account }}">
+        <input type="hidden" name="target_account" value="{{ form.cleaned_data.target_account }}">
+        <input type="hidden" name="amount" value="{{ form.cleaned_data.amount }}">
+        <input type="hidden" name="reference" value="{{ form.cleaned_data.reference }}">
+        <div class="inline-actions">
+          <a class="button button-secondary" href="{% url 'transfer' %}">Cancel</a>
+          <button class="button button-primary" type="submit" name="action" value="confirm">Confirm transfer</button>
+        </div>
+      </form>
+    {% else %}
+      <form method="post" class="standing-order-form transfer-form">
+        {% csrf_token %}<input type="hidden" name="request_id" value="{{ request_id }}">
+        <div class="field"><label class="field-label" for="{{ form.source_account.id_for_label }}">{{ form.source_account.label }}</label>
+          {{ form.source_account }}{% for error in form.source_account.errors %}<p class="field-error">{{ error }}</p>{% endfor %}</div>
+        <div class="field"><label class="field-label" for="{{ form.target_account.id_for_label }}">{{ form.target_account.label }}</label>
+          {{ form.target_account }}{% for error in form.target_account.errors %}<p class="field-error">{{ error }}</p>{% endfor %}</div>
+        <div class="field"><label class="field-label" for="{{ form.amount.id_for_label }}">{{ form.amount.label }}</label>
+          {{ form.amount }}{% for error in form.amount.errors %}<p class="field-error">{{ error }}</p>{% endfor %}</div>
+        <div class="field"><label class="field-label" for="{{ form.reference.id_for_label }}">{{ form.reference.label }}</label>
+          {{ form.reference }}{% for error in form.reference.errors %}<p class="field-error">{{ error }}</p>{% endfor %}</div>
+        <div class="form-actions"><span class="privacy-note">The transfer will be recorded in both account histories.</span>
+          <button class="button button-primary" type="submit" name="action" value="review">Review transfer</button></div>
+      </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

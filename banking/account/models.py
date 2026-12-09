@@ -46,16 +46,20 @@ class SavingsAccount(Account):
     )
 
     def canDebit(self, amount : Decimal) -> bool:
-        ...
+        return amount > 0 and self.balance >= amount
 
     def getRefAccount(self) -> CheckingAccount:
-        ...
+        return self.refCheckAcc
 
     def debit(self, amount : Decimal) -> None:
-            ...
+        if not self.canDebit(amount):
+            raise ValidationError("Insufficient available funds.")
+        self.balance -= amount
     
     def credit(self, amount : Decimal) -> None:
-        ...
+        if amount <= 0:
+            raise ValidationError("Amount must be positive.")
+        self.balance += amount
 
 class CustodyAccount(Account):
     refCheckAcc = models.ForeignKey(

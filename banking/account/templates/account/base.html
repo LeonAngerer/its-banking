@@ -5,18 +5,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>{% block title %}Banking{% endblock %} · Your Bank</title>
-  <link rel="stylesheet" href="{% static 'account/banking.css' %}?v=stock-sale-1">
+  <title>{% block title %}Banking{% endblock %} · Bankraeuber</title>
+  <link rel="stylesheet" href="{% static 'account/banking.css' %}?v=internal-transfer-1">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="{% if user.is_authenticated %}{% url 'withdrawal-options' %}{% else %}{% url 'login' %}{% endif %}" aria-label="Your Bank home">
-        <span class="brand-mark" aria-hidden="true">N</span><span class="brand-name">YOUR BANK</span>
+      <a class="brand" href="{% if user.is_authenticated %}{% url 'withdrawal-options' %}{% else %}{% url 'login' %}{% endif %}" aria-label="Bankraeuber home">
+        <span class="brand-mark" aria-hidden="true">B</span><span class="brand-name">Bankraeuber</span>
       </a>
       {% if user.is_authenticated %}
         <nav class="main-nav" aria-label="Main navigation">
           {% if customer %}<a class="nav-link {% if request.resolver_match.url_name == 'accounts' %}is-active{% endif %}" href="{% url 'accounts' %}">Accounts</a>
+          <a class="nav-link {% if request.resolver_match.url_name == 'transfer' %}is-active{% endif %}" href="{% url 'transfer' %}">Transfer</a>
           <a class="nav-link {% if request.resolver_match.url_name == 'standing-order-create' %}is-active{% endif %}" href="{% url 'standing-order-create' %}">Standing orders</a>{% endif %}
           {% if customer %}<a class="nav-link {% if request.resolver_match.url_name == 'buy-stocks' or request.resolver_match.url_name == 'purchase-confirmation' %}is-active{% endif %}" href="{% url 'buy-stocks' %}">Stocks</a>
           <a class="nav-link {% if request.resolver_match.url_name == 'sell-stocks' or request.resolver_match.url_name == 'sale-confirmation' %}is-active{% endif %}" href="{% url 'sell-stocks' %}">Sell</a>

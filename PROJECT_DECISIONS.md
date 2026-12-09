@@ -6,7 +6,7 @@
 
 - Implement the simulated ATM cash withdrawal as the first financial use case, followed by the stock-purchase (BUY) use case.
 - Use server-rendered Django templates for customer login, profile, ATM and stock-purchase screens. Use Django Admin for staff customer and account management.
-- Do not model real ATM hardware. Office withdrawals, transfers, deposits, stock sales and standing orders remain outside the implemented slices.
+- Do not model real ATM hardware. Same-bank transfers between eligible checking and linked savings accounts and stock sales are implemented; interbank transfers, deposits and standing-order execution remain outside the implemented slices.
 - Customers may view their own accounts and update their own permitted profile fields. Staff manage customer and account records. Balances change only through financial services; transaction, payment-operation and statement history is immutable.
 
 ## Authentication and access

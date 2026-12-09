@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from account.models import CheckingAccount, CustodyAccount, PurchasedStock
+from account.models import CheckingAccount, CustodyAccount, PurchasedStock, SavingsAccount
 from businessPartner.models import BankCard, Customer
 from statementsTransactionHistory.models import Statement, Transaction
 from statementsTransactionHistory.services import StatementService
@@ -415,6 +415,106 @@ class TransactionManagementService:
                        request_id=request_id, account=checking,
                        details={**details, "reason": "integrity_constraint"})
             return False, "The stock sale could not be completed."
+
+    @classmethod
+    def transfer(cls, *, actor, customer: Customer, source_type: str, source_id: int,
+                 target_type: str, target_id: int, amount: Decimal, reference: str = "",
+                 request_id=None):
+        """Transfer funds between eligible same-bank cash accounts atomically."""
+        request_id = request_id or uuid.uuid4()
+        source = target = None
+        event = "ACCOUNT_TRANSFER"
+        try:
+            if not isinstance(amount, Decimal) or not amount.is_finite() or amount <= 0 or amount != amount.quantize(Decimal("0.01")):
+                raise ValidationError("Enter a positive amount with at most two decimal places.")
+            model_by_type = {"checking": CheckingAccount, "savings": SavingsAccount}
+            if source_type not in model_by_type or target_type not in model_by_type:
+                raise ValidationError("Choose eligible cash accounts.")
+            if not actor.is_authenticated or customer.user_id != actor.pk:
+                raise ValidationError("Customer access is unavailable.")
+
+            with transaction.atomic():
+                customer = Customer.objects.select_for_update().get(pk=customer.pk, user=actor, is_deleted=False)
+                source_model, target_model = model_by_type[source_type], model_by_type[target_type]
+                account_specs = sorted(
+                    ((source_model, source_id), (target_model, target_id)),
+                    key=lambda pair: (pair[0]._meta.db_table, pair[1]),
+                )
+                locked = {}
+                for model, account_id in account_specs:
+                    locked[(model, account_id)] = model.objects.select_for_update().get(pk=account_id, isDeleted=False)
+                source = locked[(source_model, source_id)]
+                target = locked[(target_model, target_id)]
+                if source.pk == target.pk and source_model is target_model:
+                    raise ValidationError("Choose two different accounts.")
+                if source.customerNumber != customer.customer_number:
+                    raise ValidationError("The source account does not belong to you.")
+                target_customer = Customer.objects.filter(
+                    customer_number=target.customerNumber, bank_id=customer.bank_id, is_deleted=False,
+                ).first()
+                if target_customer is None:
+                    raise ValidationError("The destination account is unavailable for transfer.")
+                existing = PaymentOperation.objects.filter(requestId=request_id).first()
+                if existing:
+                    if (existing.kind == PaymentKind.TRANSFER and existing.sourceIban == source.iban
+                            and existing.targetIban == target.iban and existing.requestedAmount == amount):
+                        return True, "This transfer was already processed."
+                    raise ValidationError("This request identifier has already been used.")
+                if isinstance(source, SavingsAccount) and (
+                    source.refCheckAcc_id != target.pk or source.refCheckAcc.customerNumber != source.customerNumber
+                ):
+                    raise ValidationError("Savings accounts can transfer only to their linked checking account.")
+                if isinstance(target, SavingsAccount) and (
+                    target.refCheckAcc_id != source.pk or target.refCheckAcc.customerNumber != target.customerNumber
+                ):
+                    raise ValidationError("A savings account can receive transfers only from its linked checking account.")
+                if not source.canDebit(amount):
+                    raise ValidationError("Insufficient available funds.")
+
+                now = timezone.now()
+                source_statement = StatementService.ensure_monthly_statement(source, at=now, actor=actor)
+                target_statement = StatementService.ensure_monthly_statement(target, at=now, actor=actor)
+                source.debit(amount)
+                target.credit(amount)
+                source.save(update_fields=["balance"])
+                target.save(update_fields=["balance"])
+                operation = PaymentOperation.objects.create(
+                    kind=PaymentKind.TRANSFER, requestedAmount=amount,
+                    sourceIban=source.iban, targetIban=target.iban,
+                    sourceBic=customer.bank.bic, targetBic=customer.bank.bic,
+                    executedAt=now, requestId=request_id,
+                )
+                purpose = (reference or "").strip()
+                source_posting = Transaction.objects.create(
+                    id=str(uuid.uuid4()), valueDate=now, description=f"Transfer to {target.label}"[:255],
+                    amount=amount, paymentReference=str(operation.pk), remittancePurpose=purpose,
+                    executionTimestamp=now, sourceAcc=source, statement=source_statement,
+                    paymentOperation=operation, iban=target.iban, bic=customer.bank.bic,
+                )
+                target_posting = Transaction.objects.create(
+                    id=str(uuid.uuid4()), valueDate=now, description=f"Transfer from {source.label}"[:255],
+                    amount=amount, paymentReference=str(operation.pk), remittancePurpose=purpose,
+                    executionTimestamp=now, targetAcc=target, statement=target_statement,
+                    paymentOperation=operation, iban=source.iban, bic=customer.bank.bic,
+                )
+                source_statement.addTransaction(source_posting)
+                target_statement.addTransaction(target_posting)
+                cls._audit(event=event, outcome="SUCCESS", actor=actor, request_id=request_id,
+                           account=source, details={"payment_operation_id": str(operation.pk), "target_iban": target.iban})
+            return True, "Transfer completed successfully."
+        except (ValidationError, Customer.DoesNotExist, CheckingAccount.DoesNotExist,
+                SavingsAccount.DoesNotExist, Statement.DoesNotExist,
+                Statement.MultipleObjectsReturned) as exc:
+            cls._audit(event=event, outcome="REJECTED", actor=actor, request_id=request_id,
+                       account=source, details={"reason": str(exc)[:240]})
+            return False, str(exc)
+        except IntegrityError:
+            existing = PaymentOperation.objects.filter(requestId=request_id, kind=PaymentKind.TRANSFER).first()
+            if existing and source and target and existing.sourceIban == source.iban and existing.targetIban == target.iban and existing.requestedAmount == amount:
+                return True, "This transfer was already processed."
+            cls._audit(event=event, outcome="FAILED", actor=actor, request_id=request_id,
+                       account=source, details={"reason": "integrity_constraint"})
+            return False, "The transfer could not be completed."
 
     @classmethod
     def verify_card_pin(cls, *, card_id, customer: Customer, pin: str, actor):
