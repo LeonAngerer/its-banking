@@ -1,12 +1,12 @@
 # Project overview
 
-**Status:** Working snapshot, 9 December 2026. The repository contains a Django retail-banking application plus the original design artifacts. Implemented financial use cases include simulated ATM and office cash withdrawals, same-bank account transfers, and stock BUY/SELL operations. Interbank transfers, deposits, standing-order execution and full custody reporting are not implemented yet.
+**Status:** Working snapshot, 15 December 2026. The repository contains a Django retail-banking application plus the original design artifacts. Implemented financial use cases include simulated ATM and office cash withdrawals, same-bank account transfers, and stock BUY/SELL operations. Standing-order creation is implemented; execution, interbank transfers, deposits and a full custody statement/report are not implemented.
 
 This overview summarizes the code and the agreed decisions. It does not replace the assignment, the team report, [PROJECT_DECISIONS.md](PROJECT_DECISIONS.md) or [AGENTS.md](AGENTS.md). Evidence labels follow the project guide: **assignment requirement**, **team report**, **user-reported instructor clarification**, **diagram/design proposal**, and **recommendation/assumption**.
 
 ## What the application does
 
-The system simulates a private-customer bank. Customers sign in with their customer number, view their own accounts, manage a simulated card PIN, withdraw cash at a simulated ATM, and buy whole shares into a custody account. Staff use Django Admin to maintain customers, accounts, cards, statements and stock inventory.
+The system simulates a private-customer bank. Customers sign in with their customer number, view their own accounts, manage a simulated card PIN, make cash withdrawals, transfer money within the same bank, buy and sell whole shares, view holdings, and create standing-order instructions. Staff use Django Admin to maintain customers, accounts, cards, statements and stock inventory.
 
 | Area | Current state |
 |---|---|
@@ -14,12 +14,13 @@ The system simulates a private-customer bank. Customers sign in with their custo
 | Staff customer/account/card/statement administration | Implemented via Django Admin |
 | Simulated bank card and four-digit PIN with lockout | Implemented |
 | Simulated ATM cash withdrawal | Implemented end-to-end |
-| Same-bank transfer between eligible checking and linked savings accounts | Implemented end-to-end |
+| Same-bank transfer from customer's checking/savings to eligible checking/savings (including another customer) | Implemented end-to-end |
 | Stock master data and market-data adapter | Implemented (DB-backed temporary adapter) |
 | Stock purchase (BUY) with custody lot and settlement | Implemented end-to-end |
 | Stock sale (SELL) | Implemented end-to-end |
 | Holdings confirmation / holdings page (read-only) | Implemented |
-| Interbank transfers, deposits, standing-order execution | Not implemented |
+| Standing-order creation (instruction only) | Implemented; does not execute or reserve funds |
+| Interbank transfers, deposits, standing-order execution, custody statements/reports | Not implemented |
 | Real market-data provider / real ATM hardware | Not implemented; both are replaceable boundaries |
 
 ## Architecture
@@ -33,7 +34,7 @@ The accepted architecture is **Transactionmanagement-centred**. Customer-facing 
 | Transactionmanagement | `TransactionManagementService` | `transactionmanagement` | Orchestrates same-bank transfers, cash operations and stock trades atomically; owns payment operations, stock trades and audit events. |
 | Statements & Transaction History | `StatementService` (partial) | `statementsTransactionHistory` | Per-account postings and statements. |
 | Stock Market | `StockMarketService` | `stockMarket` | Stock master data, quotes through `MarketDataGateway`, and the daily-purchase calendar rule. |
-| Standing Orders / Scheduler | `StandingOrderService` (not implemented) | `standingOrder` | Persisted instructions and due-order execution. |
+| Standing Orders / Scheduler | `StandingOrderService` (creation only) | `standingOrder` | Persists validated instructions; no due-order scheduler/execution exists. |
 
 `AuditEvent` is shared support grouped under Transactionmanagement. The Django ORM/database are persistence infrastructure, not business owners. There is no Repository layer.
 
@@ -122,7 +123,7 @@ Agreed decisions are recorded in [PROJECT_DECISIONS.md](PROJECT_DECISIONS.md), a
 
 - the real market-data provider, credentials, quote freshness and failure policy;
 - the exact interbank ledger/settlement boundary for transfers;
-- stock sale/lot-allocation policy, replenishment, fees/taxes and fractional shares;
+- stock inventory replenishment, fees/taxes and fractional shares;
 - custody statement/report format;
 - standing-order month-end, missed-run and retry rules;
 - overdraft policy beyond the current per-account `overdraftLimit`.

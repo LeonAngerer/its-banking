@@ -1,6 +1,6 @@
 # Stock Purchase – Umsetzungsplan (Abgleich Doku ↔ Code)
 
-**Status:** Planungsdokument (kein Code umgesetzt).  
+**Status:** Umgesetzt am 2026-12-08 (Code und lokale Markdown-Doku). Dieses Dokument bleibt als Umsetzungs-/Entscheidungsprotokoll erhalten; die ursprüngliche Planung und historischen externen Dateipfade sind nicht als aktueller Projektstatus zu lesen.
 **Datum:** 2026-12-08  
 **Ziel:** Die im Abgleich identifizierten Lücken/Abweichungen für den Use Case *Stock Purchase (BUY)* so planen, dass andere Agents sie konsistent umsetzen können.
 

@@ -1,6 +1,6 @@
 # its-banking
 
-A simulated Django retail banking project. The current implementation includes customer session authentication, customer account/profile pages, staff administration, simulated bank cards and PINs, audited ATM and Office cash withdrawals, stock purchases (BUY) with an adapter-based market-data boundary, and standing-order creation. Django runs in the local Python environment; PostgreSQL runs in Docker Compose.
+A simulated Django retail banking project. The current implementation includes customer session authentication, customer account/profile pages, staff administration, simulated bank cards and PINs, audited ATM and Office cash withdrawals, same-bank account transfers, stock purchases and sales (BUY/SELL), read-only holdings, and standing-order creation. Django runs in the local Python environment; PostgreSQL runs in Docker Compose.
 
 ## Project documentation
 
@@ -23,7 +23,7 @@ A simulated Django retail banking project. The current implementation includes c
 1. Staff issue a simulated `BankCard` in Admin. The signed-in customer chooses that card and sets a four-digit PIN. Only a Django password hash is stored.
 2. The ATM screen accepts the card PIN, checking account, and amount. It offers only the customer's non-deleted checking accounts. The selected institution BIC is resolved from the customer's bank.
 3. Three incorrect card PIN attempts lock the card. Only staff can unlock it with the Admin reset action; changing a PIN does not unlock a locked card.
-4. `StatementService` creates one statement for each calendar month as needed. Cash account opening creates the current month's statement automatically; if an older account has no statement for the current month, its first withdrawal creates one using the account's current balance as its opening balance. When a later month's first transaction arrives, the prior statement is closed and the new one links to it as predecessor. Period boundaries use Django's configured timezone (currently UTC).
+4. `StatementService` creates monthly statements as needed. Cash account opening creates the current month's statement automatically; if an older account has no statement for the current month, its first withdrawal creates one using the account's current balance as its opening balance. When a later month's first transaction arrives, the prior statement is closed and the new one links to it as predecessor. Statement period boundaries use Django's configured timezone (currently UTC); the BUY daily limit separately uses Europe/Vienna calendar dates.
 5. After sign-in, the **Withdrawals** screen offers ATM and, to eligible employees, Office withdrawal. Office access requires Django staff status and a linked `Employee` profile. The employee's bank scopes customer lookup and checking accounts. The employee attests that they checked the customer's ID in person; the application records only that attestation, not document details. Staff select an account and amount, then confirm that the simulated cash handover succeeded before financial booking. The application does not represent physical cash.
 6. ATM PIN validation and Office identity attestation happen in their respective entry paths. Both call `TransactionManagementService` for the shared atomic debit, posting, statement update, idempotency, and audit workflow. `PaymentOperation.channel` records `ATM` or `OFFICE`; only ATM postings store a terminal ID. A cancelled or unsuccessful handover creates no financial records and is audited.
 
@@ -35,7 +35,7 @@ The customer-facing **Standing orders** page is available at `/standing-orders/`
 
 Creation stores a `StandingOrder` instruction and an audit event. It does **not** debit or credit either account, reserve funds, create a `PaymentOperation`, or create a `Transaction`. No scheduler or standing-order execution is included in this use case.
 
-### Stock purchase
+### Stock purchases and sales
 
 1. Staff create `Stock` rows in Admin with a name, ISIN, positive price and inventory quantity. Prices can be edited there while the temporary database-backed adapter is in use. `MARKET_DATA_ADAPTER` selects the adapter; the default is `stockMarket.market_data.DatabaseMarketDataAdapter`.
 2. A custody account belongs to a customer and references that customer's checking account. Custody accounts hold no cash; the linked checking account settles purchases.
@@ -43,14 +43,16 @@ Creation stores a `StandingOrder` instruction and an audit event. It does **not*
 4. On confirmation, `TransactionManagementService.purchase_stock` rechecks ownership, account state, the price shown, available funds, stock inventory and the per-customer daily rule under row locks. It then atomically debits the checking account, decreases stock inventory, records the `StockTrade` (BUY), creates a `PurchasedStock` lot, writes one debit `Transaction` posting and updates the statement via `StatementService`.
 5. A customer may complete at most one successful BUY of a given ISIN per Europe/Vienna calendar day. This is enforced in the service and by the database constraint `unique_daily_stock_buy_per_customer_isin`.
 6. If the checking account has no open statement covering the purchase, one is created from the purchase time to one calendar month later, starting from the current balance. A failed purchase rolls back all financial changes and writes a failure audit event through `AuditService`; a repeated submission with the same request ID is idempotent.
-7. After a successful purchase the customer sees a confirmation page with the executed trade and the updated holdings for that custody account. **Holdings** shows the customer's custody accounts and remaining purchased lots.
+7. After a successful purchase the customer sees a confirmation page with the executed trade and updated holdings. **Holdings** shows the customer's custody accounts and remaining purchased lots.
 8. Fees, taxes and fractional shares are outside this slice. Stock inventory is not replenished automatically.
+
+Customers can also use **Sell stocks** to review a quote and sell whole shares from their own custody account. The sale credits the custody account's linked checking account, increases bank inventory, and reduces held lots in FIFO order. Each sale records one SELL trade and one local credit posting atomically. Sale requests are idempotent and a changed quote requires a new review. The daily BUY limit applies to BUY only.
 
 ## Regular account transfers
 
-Customers can open **Transfer** from the navigation, choose a source and destination from existing checking and savings accounts, enter an amount and optional payment reference, review the details, then confirm. The transfer service rechecks ownership, account eligibility and funds under account locks. It writes one debit and one credit posting to the two accounts' statements and records a single payment operation atomically. Same-bank transfers are supported. Savings accounts can transfer only to or from their linked checking account; custody accounts and interbank transfers are not supported. Repeated confirmation requests with the same request ID are idempotent.
+Customers can open **Transfer** from the navigation, choose a source checking or savings account and an eligible destination checking or savings account at the same bank, enter an amount and optional payment reference, review the details, then confirm. The source must belong to the signed-in customer; the destination may belong to another active customer at that bank. The transfer service rechecks ownership, account eligibility and funds under account locks. It writes one debit and one credit posting to the two accounts' statements and records a single payment operation atomically. Savings accounts can transfer only to or from their linked checking account; custody accounts and interbank transfers are not supported. Repeated confirmation requests with the same request ID are idempotent.
 
-Deposits and standing-order execution are not implemented in this slice.
+Deposits and standing-order execution are not implemented. Standing orders currently save and audit the recurring instruction only; no scheduler executes them.
 
 ## Run the application with PostgreSQL in Docker
 
